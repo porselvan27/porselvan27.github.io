@@ -3622,7 +3622,9 @@ function xWhatHappens(f){
     L.push('Pay it later: <b>I paid for something</b> → tick <b>Pays a bill already entered</b>, or press <b>Pay</b> on their statement.');
   } else if (f.type === 'EXPENSE') {
     const cat = X.d.cats.find(c => c.name === f.cat), md = amt > s.approvalLimit || (cat && cat.md);
-    if (f.method === 'Cash') L.push(`${A} comes out of <b>${esc(box || 'your')}</b> cash box.`);
+    const bd = (X.d.boxDates || {})[box] || '', bk = (X.d.banks || []).find(b => b.name === f.bank), old = xCashLike(f.method) ? bd && f.date < bd : bk && bk.date && f.date < bk.date && /Bank transfer|Company card/.test(f.method);
+    if (old) L.push(`<b>Old entry</b> – dated before ${xCashLike(f.method) ? '<b>' + esc(box) + '</b> cash box opened (' + dmy(bd) + ')' : '<b>' + esc(f.bank) + '</b> start date (' + dmy(bk.date) + ')'}: kept as history (site cost, supplier statement). The ${xCashLike(f.method) ? 'cash box' : 'bank'} balance does <b>not</b> change.`);
+    else if (f.method === 'Cash') L.push(`${A} comes out of <b>${esc(box || 'your')}</b> cash box.`);
     else if (f.method === XOWNTR) L.push(`${A} comes out of <b>${esc(box || 'your')}</b> cash box (company cash you sent from your own bank account). The company bank does not change.`);
     else if (/own pocket/.test(f.method)) L.push(`Goes on the <b>paid from own pocket</b> list until it is paid back to you.`);
     else if (f.method === 'Cheque') L.push(`Cheque ${esc(f.chqNo || '')} goes to the <b>cheque register</b>; ${esc(f.bank || 'the bank')} goes down when it is marked Cleared.`);
@@ -4445,6 +4447,9 @@ function xLedger(name){
     if (t.type === 'BILL') rows.push({ t, date: t.date, bill: t.amount, paid: 0 });
     else if (t.type === 'EXPENSE') rows.push({ t, date: t.date, bill: t.onAcct ? 0 : t.amount, paid: t.amount }); });
   rows.sort((a, b) => a.date.localeCompare(b.date) || String(a.t.voucher).localeCompare(String(b.t.voucher)));
+  // opening balance is "as on" its date: older bills / payments are already inside it – kept as history, not counted again
+  const pre = p.odate && opening ? rows.filter(r => r.date < p.odate) : [];
+  if (pre.length) rows.splice(0, rows.length, ...rows.filter(r => r.date >= p.odate));
   let bal = opening; rows.forEach(r => { bal = xr2(bal + r.bill - r.paid); r.bal = bal; });
   const billed = xr2(rows.reduce((s, r) => s + r.bill, 0)), paid = xr2(rows.reduce((s, r) => s + r.paid, 0));
   // ageing: payments settle the oldest bills first; what is left unpaid is aged by its bill date
@@ -4455,7 +4460,7 @@ function xLedger(name){
   const age = { a30: 0, a60: 0, a90: 0, a90p: 0 };
   open.forEach(o => { if (o.left <= 0.004) return; const dd = Math.abs(xDaysBetween(today(), o.date)); age[dd <= 30 ? 'a30' : dd <= 60 ? 'a60' : dd <= 90 ? 'a90' : 'a90p'] += o.left; });
   Object.keys(age).forEach(x => { age[x] = xr2(age[x]); });
-  return { name: p.name || name, p, opening, rows, billed, paid, bal, age, last: rows.length ? rows[rows.length - 1].date : '' };
+  return { name: p.name || name, p, opening, rows, pre, billed, paid, bal, age, last: rows.length ? rows[rows.length - 1].date : '' };
 }
 /* drop-down of suppliers / subcontractors (grouped by type) – easier on a phone than the typed suggestions */
 function xPartyPick(cur){
@@ -4536,6 +4541,7 @@ function xSuppDetail(name){
     ${xCanBill() || xCanAdd() ? `<div class="x-big">${xCanBill() ? `<button class="out" data-xbillfor="${esc(L.name)}">+ Bill<small>Pay later</small></button>` : ''}
       ${xCanAdd() ? `<button class="in" data-xpayfor="${esc(L.name)}">Pay<small>${L.bal > 0.5 ? 'AED ' + aed(L.bal) + ' due' : 'Payment on account'}</small></button>` : ''}</div>` : ''}
     <div class="x-sec">Statement <button data-xstmtprint="${esc(L.name)}">Print / WhatsApp</button></div>
+    ${L.pre.length ? `<p class="hint" style="margin:0 0 8px">${L.pre.length} older entr${L.pre.length > 1 ? 'ies' : 'y'} dated before the opening date ${dmy(p.odate)} ${L.pre.length > 1 ? 'are' : 'is'} kept for site cost history only – already inside the opening balance, not counted again.</p>` : ''}
     <div class="x-list">${L.rows.slice().reverse().slice(0, 60).map(r => { const t = r.t, both = r.bill && r.paid;
       return `<button class="x-it" data-xopen="${esc(t.id)}"><span class="ic ${t.type === 'BILL' ? 'tr' : ''}">${t.type === 'BILL' ? 'BL' : both ? '=' : 'PY'}</span>
         <span class="t"><b>${t.type === 'BILL' ? 'Bill' + (t.ref ? ' ' + esc(t.ref) : '') : both ? 'Bought & paid' : 'Payment'} · ${esc(t.item || t.cat || '')}</b>
