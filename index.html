@@ -2090,9 +2090,11 @@ function xHome(){
       <div><b>${aed(sum(live.filter(t => t.date.slice(0, 7) === m0)))}</b><small>Spent this month</small></div>
       <div><b>${pend}</b><small>Waiting for MD</small></div></div>
     ${xCanAdd() || xIsAdmin() ? `<div class="x-big">${xCanAdd() ? '<button class="out" data-xscanbill>Scan a bill<small>Photo fills everything</small></button>' : ''}<button class="in" data-x="new">+ New<small>Choose what happened</small></button></div>` : ''}
+    <div style="display:flex;gap:8px;margin:12px 0 4px"><input id="x-hq" type="search" enterkeyhint="search" placeholder="Search voucher, supplier, amount, cheque, invoice, site…" aria-label="Search all entries" style="flex:1;min-width:0;margin:0"><button class="btn sec" data-xhsearch style="flex:0 0 auto">Search</button></div>
+    ${xMyDay()}
     ${xAlertsHtml()}
     ${(() => {
-      const tile = (attr, ic, title, sub) => `<button ${attr} style="--ic:var(${ic})"><b>${title}</b><small>${sub}</small></button>`;
+      const tile =(attr, ic, title, sub) => `<button ${attr} style="--ic:var(${ic})"><b>${title}</b><small>${sub}</small></button>`;
       const sec = (title, tiles) => { const t = tiles.filter(Boolean); return t.length ? `<div class="x-sec">${title}</div><div class="x-tools">${t.join('')}</div>` : ''; };
       const bb = xSeesAll() ? Object.values(xBankBook().B) : [], pch = (d.cheques || []).filter(c => XCHQ_PEND.test(c.status));
       const unpaid = (d.docs || []).filter(x => x.kind === 'INV' && /Unpaid|Part/.test(xDocState(x))), adv = xAdvances().filter(p => p.due > 0), rb = xToReimb();
@@ -2360,11 +2362,20 @@ function xMonths(){
       <span class="t"><b>${name(m)}</b><small>${live.length} entries · out ${aed(live.filter(t => t.type === 'EXPENSE').reduce((s, t) => s + t.amount, 0))}${c ? ' · closed' : ''}</small></span>
       <button class="btn sec" data-xmonth="${m}" data-close="${c ? '' : '1'}" style="flex:none;padding:7px 12px">${c ? 'Reopen' : 'Close'}</button></div>`; }).join('')}</div>`;
 }
+// search: every word must be found – in any field, the amount (1250 / 1,250 / 1,250.00) or the date (dd-mm-yyyy)
+function xMatch(t, q){
+  const h = (JSON.stringify(t) + ' ' + aed(toNum(t.amount)) + ' ' + toNum(t.amount).toFixed(2) + ' ' + dmy(t.date)).toLowerCase();
+  return String(q).toLowerCase().split(/\s+/).filter(Boolean).every(w => h.includes(w) || (/^[\d,.]+$/.test(w) && h.includes(w.replace(/,/g, ''))));
+}
+function xHomeSearch(){
+  const q = (($('x-hq') || {}).value || '').trim(); if (!q) { toast('Type what to search for'); return; }
+  X.filt = { month: '', site: '', cat: '', status: '', party: '', q }; X.showCx = false; xGo('list');
+}
 function xList(){
   const d = X.d, F = X.filt;
   const months = [...new Set(d.txns.map(t => t.date.slice(0, 7)))].sort().reverse();
   let rows = d.txns.filter(t => (!F.month || t.date.slice(0, 7) === F.month) && (!F.site || t.alloc === F.site) && (!F.cat || t.cat === F.cat)
-    && (!F.status || t.status === F.status) && (!F.party || xKey(t.party) === xKey(F.party)) && (!F.q || JSON.stringify(t).toLowerCase().includes(F.q.toLowerCase())));
+    && (!F.status || t.status === F.status) && (!F.party || xKey(t.party) === xKey(F.party)) && (!F.q || xMatch(t, F.q)));
   // cancelled entries are hidden unless asked for (status filter "Cancelled" or the "Show cancelled" link)
   const nCx = F.status ? 0 : rows.filter(t => t.status === 'Cancelled').length;
   if (nCx && !X.showCx) rows = rows.filter(t => t.status !== 'Cancelled');
@@ -2382,7 +2393,7 @@ function xList(){
       <select data-xf="status">${opt('', 'All status', F.status)}${['Approved', 'Pending MD', 'Rejected', 'Cancelled', 'Waiting confirmation', 'Confirmed'].map(s => opt(s, s, F.status)).join('')}</select>
       <select data-xf="party" style="grid-column:1/-1">${opt('', 'All suppliers / subcontractors', F.party || '')}${xSuppliers().sort((a, b) => a.name.localeCompare(b.name)).map(s => opt(s.name, s.name + (s.type ? ' (' + s.type + ')' : ''), F.party || '')).join('')}</select></div>
     <input data-xf="q" value="${esc(F.q)}" placeholder="Search item, party, voucher, staff…" aria-label="Search entries" style="margin-bottom:10px">
-    <div class="x-tot"><span>${rows.length} entries</span><span style="color:var(--danger)">Out ${aed(out)}</span><span style="color:var(--ok)">In ${aed(inn)}</span></div>
+    <div class="x-tot"><span>${rows.length} ${rows.length === 1 ? 'entry' : 'entries'}</span><span style="color:var(--danger)">Out ${aed(out)}</span><span style="color:var(--ok)">In ${aed(inn)}</span></div>
     ${list || '<div class="empty">No entries match.</div>'}
     ${nCx ? `<button class="linkbtn" data-xshowcx style="margin-top:12px">${X.showCx ? 'Hide' : 'Show'} ${nCx} cancelled ${nCx === 1 ? 'entry' : 'entries'}</button>` : ''}`;
 }
@@ -2468,7 +2479,7 @@ function xForm(){
    <div class="card"><h2>${f.id ? 'EDIT ' + esc(f.voucher) : bl ? 'SUPPLIER / SUBCONTRACTOR BILL' : out ? 'NEW EXPENSE' : tr ? 'HAND OVER CASH' : rc ? 'ADVANCE RECOVERY' : cr ? 'CLIENT RECEIPT' : bk ? 'BANK ENTRY' : 'CASH RECEIVED'}</h2><div class="body">
     ${(out || bl) && f._trans ? `<div class="x-next" style="margin:0"><b>English translation of the Arabic bill</b><p style="margin:6px 0 0;white-space:pre-wrap">${esc(f._trans)}</p><p class="hint" style="margin:6px 0 0">Saved in Remarks with the entry.</p></div>` : ''}
     ${out || bl ? '<button type="button" class="btn sec x-scanbtn" data-xscan="bill">Scan bill / receipt (photo or PDF)</button>' : cr && f.method === 'Cheque' ? '<button type="button" class="btn sec x-scanbtn" data-xscan="cheque">Scan cheque photo</button>' : ''}
-    <div><label for="xf-amount">Amount (AED)</label><input id="xf-amount" class="x-amt" data-xi="amount" inputmode="decimal" value="${esc(f.amount || '')}" placeholder="0.00"></div>
+    <div><label for="xf-amount">Amount (AED)</label><input id="xf-amount" class="x-amt" data-xi="amount" inputmode="decimal" value="${esc(f.amount || '')}" placeholder="0.00"><small class="hint" id="xf-words" style="display:block;margin-top:2px"></small></div>
     <div class="x-two"><div><label for="xf-date">Date</label><input type="date" id="xf-date" data-xi="date" value="${esc(f.date)}"></div>
       ${bl ? `<div><label for="xf-ref">Their bill / invoice no.</label><input id="xf-ref" data-xi="ref" value="${esc(f.ref || '')}"></div>`
         : (rc && f.method !== 'Cash returned') || (cr && f.method !== 'Cash') || (bk && f.source !== 'Cash deposit') ? '<div></div>' : xSeesAll() ? `<div><label for="xf-box">${tr ? 'From cash box' : 'Cash box'}</label><select id="xf-box" data-xi="box">${d.boxes.map(b => opt(b, b, f.box)).join('')}</select></div>`
@@ -2576,6 +2587,7 @@ function xLive(){
   const q = xr2(f.qty), r = xr2(f.rate);
   if (q && r) { f.amount = xr2(q * r).toFixed(2); const a = $('xf-amount'); if (a && document.activeElement !== a) a.value = f.amount; }
   const amt = xr2(f.amount);
+  if ($('xf-words')) $('xf-words').textContent = amt > 0 ? aedWords(amt) : '';
   if ($('x-vat')) { const net = xr2(amt / (1 + s.vatRate / 100)); $('x-vat').innerHTML = `<span>Net <b>${aed(net)}</b></span><span>VAT ${s.vatRate}% <b>${aed(amt - net)}</b></span><span>Total <b>${aed(amt)}</b></span>`; }
   if ($('x-md')) $('x-md').innerHTML = '';
   if ($('x-next')) $('x-next').innerHTML = xWhatHappens(f);
@@ -2671,7 +2683,8 @@ function xAlerts(){
   const d = X.d, a = [], box = xBox(), t0 = today(), me = d.user.name;
   if (xCanApprove()) { const p = xPending(); if (p.length) { const old = Math.max(...p.map(t => xAge(t.date)));
     a.push({ go: 'appr', lvl: old >= 3 ? 'bad' : '', t: `${p.length} waiting for your approval`, s: `AED ${aed(xSumAmt(p))}${old >= 1 ? ` · oldest ${old} day${old > 1 ? 's' : ''}` : ''}` }); } }
-  const m = xMissing(); if (m.length) a.push({ go: 'miss', lvl: m.some(t => xAge(t.date) >= 7) ? 'bad' : '', t: `${m.length} receipt photo${m.length > 1 ? 's' : ''} missing`,
+  // engineers see missing receipts + the cash count in "My today" instead
+  const m = xSeesAll() ? xMissing() : []; if (m.length) a.push({ go: 'miss', lvl: m.some(t => xAge(t.date) >= 7) ? 'bad' : '', t: `${m.length} receipt photo${m.length > 1 ? 's' : ''} missing`,
     s: `AED ${aed(xSumAmt(m))} · ${xSeesAll() ? 'follow up with the team' : 'add the photos'}` });
   const rej = d.txns.filter(t => t.status === 'Rejected' && t.by === me && xReal(t));
   if (rej.length) a.push({ fs: 'Rejected', lvl: 'bad', t: `${rej.length} rejected – correct and resubmit`, s: `AED ${aed(xSumAmt(rej))}` });
@@ -2687,9 +2700,29 @@ function xAlerts(){
     if (wait.length) a.push({ go: 'docs', t: `${wait.length} payment request${wait.length > 1 ? 's' : ''} need follow-up`,
       s: wait.slice(0, 3).map(x => x.no + (xDocState(x) === 'Approved' ? ' approved – make certificate' : ' no answer for ' + xAge(x.date) + ' days')).join(' · ') });
   }
-  if (box && !/^TEST/i.test(box) && t0 >= (d.settings.goLive || '') && !(d.counts || []).some(c => c.box === box && c.date === t0))
+  if (xSeesAll() && box && !/^TEST/i.test(box) && t0 >=(d.settings.goLive || '') && !(d.counts || []).some(c => c.box === box && c.date === t0))
     a.push({ go: 'count', t: 'Cash not counted today', s: 'Count ' + box + ' before you finish the day' });
   return a;
+}
+/* "My today" – a site engineer's checklist for the day (report, receipts, handovers, cash count) */
+function xMyDay(){
+  if (xSeesAll()) return '';
+  const d = X.d, me = String(d.user.name || '').toLowerCase(), box = xBox(), t0 = today(), mySite = load(KEY_SITE, '');
+  const reps = (typeof reports !== 'undefined' ? reports : []).filter(r => r.date === t0
+    && ((mySite && r.site === mySite) || (me && String(r.eng || '').toLowerCase().includes(me))));
+  const miss = xMissing(), hand = d.txns.filter(t => t.type === 'TRANSFER' && t.status === 'Waiting confirmation' && t.toBox === box);
+  const counted = !box || /^TEST/i.test(box) || t0 < (d.settings.goLive || '') || (d.counts || []).some(c => c.box === box && c.date === t0), bal = box ? (d.balances[box] || { bal: 0 }).bal : null;
+  const row = (ok, title, sub, attr) => `<button ${attr || ''} class="${ok ? 'ok' : ''}" style="display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:10px 2px;font:inherit;color:inherit;cursor:${attr ? 'pointer' : 'default'}">
+      <span style="flex:0 0 22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:700;color:#fff;background:${ok ? 'var(--ok)' : 'var(--danger)'}">${ok ? '✓' : '!'}</span>
+      <span style="flex:1;min-width:0"><b style="display:block">${title}</b><small class="hint">${sub}</small></span>${attr ? '<span aria-hidden="true">›</span>' : ''}</button>`;
+  const done = [reps.length, !miss.length, !hand.length, counted].filter(Boolean).length;
+  return `<div class="card" style="margin:12px 0"><div class="body" style="padding-bottom:4px">
+    <div style="display:flex;justify-content:space-between;align-items:baseline"><b>My today</b><small class="hint">${done} of 4 done</small></div>
+    ${row(reps.length, reps.length ? 'Daily report sent' : 'Daily report not sent yet', reps.length ? reps.map(r => esc(r.site)).join(', ') : 'Tap to write today\'s site report', reps.length ? '' : 'data-xmydsr')}
+    ${row(!miss.length, miss.length ? miss.length + ' receipt photo' + (miss.length > 1 ? 's' : '') + ' missing' : 'All receipts added', miss.length ? 'AED ' + aed(xSumAmt(miss)) + ' · tap to add the photos' : 'Nothing missing', miss.length ? 'data-x="miss"' : '')}
+    ${row(!hand.length, hand.length ? hand.length + ' handover' + (hand.length > 1 ? 's' : '') + ' to confirm' : 'No cash waiting for you', hand.length ? 'AED ' + aed(xSumAmt(hand)) + ' · confirm at the top of this screen' : 'Nothing to confirm')}
+    ${box ? row(counted, counted ? 'Cash counted today' : 'Cash not counted yet', 'In your box: AED ' + aed(bal), counted ? '' : 'data-x="count"') : ''}
+  </div></div>`;
 }
 const xAlertsHtml = () => { const a = xAlerts(); return a.length ? `<div class="x-sec">Reminders</div><div class="x-al">${a.map(x =>
   `<button class="${x.lvl || ''}" ${x.go ? `data-x="${x.go}"` : `data-xfs="${esc(x.fs)}"`}><b>${esc(x.t)}</b><small>${esc(x.s)}</small></button>`).join('')}</div>` : ''; };
@@ -5223,7 +5256,9 @@ $('exp').addEventListener('click', async e => {
     catch (er) { $('x-ferr').textContent = errText(er); b.disabled = false; b.textContent = 'Save'; }
     return;
   }
-  if (D.xfs) { X.filt = { month: '', site: '', cat: '', status: D.xfs, q: '' }; return xGo('list'); }
+  if ('xhsearch' in D) return xHomeSearch();
+  if ('xmydsr' in D) { document.body.classList.remove('at-exp'); openApp('form'); return; }
+  if (D.xfs) { X.filt ={ month: '', site: '', cat: '', status: D.xfs, q: '' }; return xGo('list'); }
   if (D.xaddrc2) { X.addRc = D.xaddrc2; $('x-photo').click(); return; }
   if (D.xtrans) { const id = D.xtrans; b.disabled = true; b.textContent = 'Translating…';
     try { X.d = await server('expTranslate', id, X.pin); keep('exp.cache', X.d); toast('Receipt translated'); xDetail(id); }
@@ -5382,7 +5417,7 @@ $('exp').addEventListener('change', e => {
     if (xSupplierFill(X.f)) toast('Filled from the last bill of ' + X.f.party);
     if (!X.f.party) X.f.onAcct = false; xForm(); }
 });
-$('exp').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'x-pin') $('x-go').click(); });
+$('exp').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'x-pin') $('x-go').click(); if (e.key === 'Enter' && e.target.id === 'x-hq') { e.preventDefault(); xHomeSearch(); } });
 /* QR / link "…/#v=PCV-2026-0001" opens that voucher (after the PIN) */
 { const v = decodeURIComponent((location.hash.match(/^#v=([\w-]+)/) || [])[1] || '');
   if (v) { X.deep = v; history.replaceState(null, '', location.pathname + location.search); setTimeout(openExp, 500); } }
