@@ -966,6 +966,30 @@ let pin = load(KEY_PIN, '');
 /* site reports use the person's own PIN (the Expenses PIN); the team PIN in Settings still works if one is set */
 const dsrPin = () => (typeof X !== 'undefined' && X.pin) || pin;
 let cur, dirty = false;
+/* drafts: an unsaved site report / expense is kept on this phone every few seconds (and when the app is closed or hidden),
+   then offered back – so a dropped signal, a crash or a closed app does not lose the work. Photo data still uploading is not kept. */
+const DRAFT_DSR = 'dsr.draft', DRAFT_EXP = 'exp.draft', DRAFT_DAYS = 7 * 864e5;
+const draftClean = o => JSON.parse(JSON.stringify(o, (k, v) => (k === 'src' || k === 'uploading') ? undefined : v));
+function draftSave(){
+  try {
+    if (cur && dirty) keep(DRAFT_DSR, { cur: draftClean(cur), at: Date.now() });
+    if (typeof X !== 'undefined' && X.view === 'form' && X.f && (toNum(X.f.amount) || X.f.item || X.f.party)) keep(DRAFT_EXP, { f: draftClean(X.f), at: Date.now() });
+  } catch (e) {}
+}
+setInterval(draftSave, 4000);
+document.addEventListener('visibilitychange', () => { if (document.hidden) draftSave(); });
+addEventListener('pagehide', draftSave);
+const draftWhen = at => new Date(at).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+let draftOffered = false;
+async function dsrOfferDraft(){
+  if (draftOffered) return; draftOffered = true;
+  const d = load(DRAFT_DSR, null); if (!d || !d.cur || Date.now() - d.at > DRAFT_DAYS) { keep(DRAFT_DSR, null); return; }
+  const saved = reports.find(r => String(r.id) === String(d.cur.id));
+  if (saved && JSON.stringify(saved) === JSON.stringify(d.cur)) { keep(DRAFT_DSR, null); return; }
+  if (await ask(`You have an unsaved Daily Site Report (${d.cur.site || 'no site'} · ${fmtDate(d.cur.date)}) from ${draftWhen(d.at)}. Restore it?`, 'Restore')) {
+    cur = d.cur; dirty = true; render(); toast('Unsaved report restored – check it and tap Save'); }
+  else keep(DRAFT_DSR, null);
+}
 
 /* ---------- row definitions per section ---------- */
 const FIELDS = {
@@ -1676,6 +1700,8 @@ $('r-print').onclick = () => {
 async function save(){
   if (busyPhotos(cur)){ toast('Wait for the photos to finish uploading'); return false; }
   cur.site = normSite(cur.site); if ($('f-site').value !== cur.site) $('f-site').value = cur.site;
+  if (!cur.site) { toast('Choose the site first (step 1)'); const s = $('f-site'); if (s) s.focus(); return false; }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(cur.date || ''))) { toast('Choose the date first (step 1)'); const d = $('f-date'); if (d) d.focus(); return false; }
   const dup = reports.find(r => r.date===cur.date && r.site===cur.site && r.id!==cur.id);
   if (dup && !await ask(`A report for ${fmtDate(cur.date)} (${cur.site}) already exists. Replace it?`, 'Replace')) return false;
   const r = copy(cur);
@@ -1683,8 +1709,8 @@ async function save(){
   try {
     if (ONLINE) reports = fixSites(await server('saveReport', r, dsrPin(), dup ? String(dup.id) : ''));
     else { reports = reports.filter(x => x!==dup && x.id!==r.id).concat(r); keep(KEY_R, reports); }
-    dirty = false; keep(KEY_SITE, r.site); toast(ONLINE ? 'Report saved' : 'Report saved on this device'); return true;
-  } catch (err) { toast('Not saved: ' + errText(err)); return false; }
+    dirty = false; keep(DRAFT_DSR, null); keep(KEY_SITE, r.site); toast(ONLINE ? 'Report saved' : 'Report saved on this device'); return true;
+  } catch (err) { draftSave(); toast('Not saved: ' + errText(err) + ' – kept on this phone, try again when you have signal'); return false; }
   finally { btn.disabled = false; btn.textContent = 'Save'; }
 }
 $('b-save').onclick = save;
@@ -2009,8 +2035,9 @@ function xAppr(){
         <small>Paid to ${esc(t.party || '–')} · ${esc(t.method)} · by ${esc(t.by)}</small></div><div class="x-ap-amt">AED ${aed(t.amount)}</div></div>
       ${(t.receipts || []).length ? `<div class="x-rc">${t.receipts.map(p => `<a class="ph" href="${viewUrl(p)}" target="_blank" rel="noopener"><img src="${thumb(p, 300)}" alt="Receipt"></a>`).join('')}</div>`
         : `<p class="x-warn" style="margin:0">No receipt${t.noRcpt ? ': ' + esc(t.noRcpt) : ''}</p>`}
-      <div class="x-ap-btns"><button class="btn sec" data-xopen="${esc(t.id)}">Details</button>
-        <button class="btn danger" data-xrej="${esc(t.id)}">Reject</button><button class="btn ok" data-xok="${esc(t.id)}">Approve</button></div>
+      ${t.by === X.d.user.name ? `<div class="x-ap-btns" style="grid-template-columns:auto 1fr;align-items:center"><button class="btn sec" data-xopen="${esc(t.id)}">Details</button><small class="hint">You entered this – waiting for the MD to approve it.</small></div>`
+        : `<div class="x-ap-btns"><button class="btn sec" data-xopen="${esc(t.id)}">Details</button>
+        <button class="btn danger" data-xrej="${esc(t.id)}">Reject</button><button class="btn ok" data-xok="${esc(t.id)}">Approve</button></div>`}
     </div></div>`).join('') : '<div class="empty">Nothing is waiting for approval.</div>');
 }
 const xBox = () => X.d.user.box || (X.d.boxes || [])[0] || '';
@@ -2047,7 +2074,10 @@ function xHome(){
   const live = scope.filter(t => !/Cancelled|Rejected/.test(t.status) && t.type === 'EXPENSE');
   const sum = a => a.reduce((s, t) => s + t.amount, 0);
   const pend = d.txns.filter(t => t.status === 'Pending MD').length;
+  const dr = load(DRAFT_EXP, null), drOk = dr && dr.f && Date.now() - dr.at < DRAFT_DAYS;
   xMain().innerHTML = `
+    ${drOk ? `<div class="x-warn" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:160px">Unsaved ${dr.f.id ? 'change' : 'entry'} from ${draftWhen(dr.at)}: <b>${esc(dr.f.item || dr.f.party || dr.f.cat || dr.f.type)}</b>${toNum(dr.f.amount) ? ' · AED ' + aed(toNum(dr.f.amount)) : ''}</span>
+      <button class="btn sec" data-xdraft="0">Discard</button><button class="btn" data-xdraft="1">Continue</button></div>` : ''}
     <div class="x-bal${b.bal < 0 ? ' neg' : ''}"><small>${box ? 'CASH IN HAND · ' + esc(box.toUpperCase()) : 'NO CASH BOX'}</small>
       <b><span>AED</span>${aed(b.bal)}</b>
       <div class="x-row"><div><i>Opening</i>${aed(b.opening)}</div><div><i>Received</i>+${aed(b.in)}</div><div><i>Spent (cash)</i>−${aed(b.out)}</div></div></div>
@@ -2373,7 +2403,8 @@ function xDetail(id){
       <div class="x-big-amt" style="color:${out ? 'var(--danger)' : 'var(--ok)'}">${out ? '−' : '+'} AED ${aed(t.amount)}</div>
       <span class="x-st ${esc(String(t.status).split(' ')[0])}">${esc(t.status)}</span>
       ${t.type === 'TRANSFER' && t.status === 'Waiting confirmation' && (t.toBox === xBox() || xIsAdmin()) && !locked ? `<div class="x-ap-btns" style="grid-template-columns:1fr 1.4fr;margin-top:12px"><button class="btn danger" data-xdecline="${esc(t.id)}">Not received</button><button class="btn ok" data-xconfirm="${esc(t.id)}">Confirm received</button></div>` : ''}
-      ${t.status === 'Pending MD' && xCanApprove() && !locked ? `<div class="x-ap-btns" style="grid-template-columns:1fr 1fr;margin-top:12px"><button class="btn danger" data-xrej="${esc(t.id)}">Reject</button><button class="btn ok" data-xok="${esc(t.id)}">Approve</button></div>` : ''}
+      ${t.status === 'Pending MD' && xCanApprove() && !locked && t.by === X.d.user.name ? `<p class="hint" style="margin:12px 0 0">You entered this – it has to be approved by the MD.</p>` : ''}
+      ${t.status === 'Pending MD' && xCanApprove() && !locked && t.by !== X.d.user.name ? `<div class="x-ap-btns" style="grid-template-columns:1fr 1fr;margin-top:12px"><button class="btn danger" data-xrej="${esc(t.id)}">Reject</button><button class="btn ok" data-xok="${esc(t.id)}">Approve</button></div>` : ''}
       <dl class="x-dl" style="margin-top:14px">${dd('Date', dmy(t.date))}${dd('Allocated to', t.alloc)}${dd('Category', t.cat)}${dd('Item', t.item)}
         ${dd('Description', t.desc)}${t.qty ? dd('Qty × Rate', t.qty + ' ' + t.unit + ' × ' + aed(t.rate)) : ''}
         ${t.vat ? dd('VAT invoice', 'Net ' + aed(t.net) + ' + VAT ' + aed(t.vatAmt)) + dd('Supplier TRN', t.trn) : ''}
@@ -2567,7 +2598,7 @@ async function xSave(){
   btn.disabled = true; btn.textContent = 'Saving…'; err.textContent = '';
   try {
     const before = new Set((X.d.txns || []).map(t => t.id));
-    X.d = await server('expSave', f, X.pin); keep('exp.cache', X.d);
+    X.d = await server('expSave', f, X.pin); keep('exp.cache', X.d); keep(DRAFT_EXP, null);
     if (f.type === 'EXPENSE') keep('exp.last', { alloc: f.alloc, cat: f.cat });
     toast(f.id ? 'Changes saved' : ({ EXPENSE: f.onAcct ? 'Payment saved – supplier account updated' : 'Expense saved', BILL: 'Bill saved – added to the statement', 'CLIENT RECEIPT': 'Client receipt saved', BANK: 'Bank entry saved', TRANSFER: 'Handover sent', RECOVERY: 'Recovery saved' })[f.type] || 'Cash received saved');
     X.f = null; const rt = X.returnTo; X.returnTo = null;
@@ -3007,7 +3038,7 @@ function xSites(){
 }
 /* open the Daily Site Report app on a project: today's report, or a saved one */
 async function xOpenDsr(site, id){
-  if (typeof dirty !== 'undefined' && dirty && !await ask('The Daily Site Report open on this phone has unsaved changes. Discard them?', 'Discard')) return;
+  if (typeof dirty !== 'undefined' && dirty) { if (!await ask('The Daily Site Report open on this phone has unsaved changes. Discard them?', 'Discard')) return; keep(DRAFT_DSR, null); dirty = false; }
   if (id) { const r = reports.find(x => String(x.id) === String(id)); if (!r) return toast('Report not found'); cur = copy(r); dirty = false; render(); }
   else startReport(site);
   document.body.classList.remove('at-exp'); openApp('form'); window.scrollTo(0, 0);
@@ -4894,6 +4925,10 @@ $('exp').addEventListener('click', async e => {
   const b = e.target.closest('button,[data-x],[data-xact]'); if (!b) return;   // [data-xact]: tap a row of the Gantt chart
   const D = b.dataset;
   if ('xhome' in D) { if (history.state === 'app') { X.goingHome = true; history.back(); } else goHome(); return; }
+  if (D.xdraft != null) { const dr = load(DRAFT_EXP, null);
+    if (D.xdraft === '1' && dr && dr.f) { xNew(dr.f.type, dr.f); toast('Unsaved entry restored – check it and tap Save'); }
+    else { keep(DRAFT_EXP, null); xHome(); } return; }
+  if (D.xback != null && X.view === 'form') keep(DRAFT_EXP, null);      // Cancel on the form = the person does not want it
   if (D.xback != null) { if (xBack()) return;                         // nothing left to go back to: out to the Al Tarwi home
     if (history.state === 'app') { X.goingHome = true; history.back(); } else goHome(); return; }
   if (D.x) { if (X.view === 'form' && !await ask('Leave this form? What you typed will be lost.', 'Leave')) return; X.f = null; xGo(D.x); return; }
@@ -5026,8 +5061,9 @@ $('exp').addEventListener('click', async e => {
     let moved = 0;
     if (A.orig && A.shift) { const d = xDaysBetween(xActEnd(A.orig), xActEnd(it));   // finish moved: later activities follow
       if (d) xAfLater(A).forEach(x => { x.start = xAddDays(x.start, d) || x.start; moved++; }); }
-    if (A.i === 'new') A.s.items.push(it); else A.s.items[+A.i] = it;
-    A.s.items.sort((p, q) => p.start.localeCompare(q.start));
+    // the list keeps its numbering (a submitted programme's activity numbers never change); a new activity goes in by its start date
+    if (A.i === 'new') { const at = A.s.items.findIndex(x => x.start > it.start); A.s.items.splice(at < 0 ? A.s.items.length : at, 0, it); }
+    else A.s.items[+A.i] = it;
     b.disabled = true; try { await xSchSave(A.code, A.s, 'Activity saved' + (moved ? ' – ' + moved + ' later activit' + (moved > 1 ? 'ies' : 'y') + ' moved' : '')); X.actf = null; X.projTab = X.actFrom || 'gantt'; xSitePage(A.code); } catch (er) { $('xaf-err').textContent = errText(er); b.disabled = false; } return; }
   if (D.xschshift) { const code = D.xschshift, n = prompt('Move the whole programme by how many days?\n(e.g. 14 = two weeks later, -7 = one week earlier)'); if (n == null) return;
     const k = Math.round(+n); if (!k) return toast('Enter a number of days');
@@ -5385,8 +5421,9 @@ if (ONLINE){
     $('sync').textContent = 'Saved to Google Sheet';
     if (!started) { ready(); started = true; }
     else { if (!dirty && cur === autoCur) startReport(cur.site); renderList(); if (!$('tab-reg').hidden) renderReg(); }
-    renderHome();
+    renderHome(); dsrOfferDraft();
   }).catch(e => {
+    setTimeout(dsrOfferDraft, 300);
     const m = errText(e), needPin = /PIN/i.test(m) && !/Too many/i.test(m);
     if (!started) { ready(); started = true; }
     if (/Too many/i.test(m)) { $('sync').textContent = 'Sign-in paused – showing last data'; toast(m); }
@@ -5398,7 +5435,7 @@ if (ONLINE){
 } else {
   $('sync').textContent = 'This device only';
   $('store-hint').textContent = 'Opened as a file: reports are saved in this browser only.';
-  ready();
+  ready(); dsrOfferDraft();
 }
 </script>
 <script>
