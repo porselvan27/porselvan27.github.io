@@ -2595,6 +2595,11 @@ async function xSave(){
     if (Math.abs(sum - xr2(f.amount)) > 0.01) { err.textContent = `The split adds up to ${aed(sum)} but the amount is ${aed(xr2(f.amount))}.`; return; }
     f.splits = sp; f.alloc = sp[0].site;
   } else f.splits = [];
+  // typing slips: a wrong year / far-future date, or an extra zero on the amount
+  const ahead = f.date ? xDaysBetween(today(), f.date) : 0, big = xr2(f.qty) && xr2(f.rate) ? xr2(xr2(f.qty) * xr2(f.rate)) : xr2(f.amount);
+  if (ahead > 366) { err.textContent = `The date ${dmy(f.date)} is more than a year ahead – check the year.`; return; }
+  if (ahead > 30 && !await ask(`The date ${dmy(f.date)} is ${ahead} days in the future. Is that right?`, 'Yes, keep it')) return;
+  if (big >= 100000 && !await ask(`The amount is AED ${aed(big)} (${aedWords(big)}). Is that right?`, 'Yes, it is right')) return;
   btn.disabled = true; btn.textContent = 'Saving…'; err.textContent = '';
   try {
     const before = new Set((X.d.txns || []).map(t => t.id));
