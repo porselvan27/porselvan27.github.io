@@ -930,7 +930,12 @@ const $ = id => document.getElementById(id);
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const keep = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const num = v => parseFloat(v) || 0;
+/* read a number the way people type it: "1,250", "1 250", Arabic digits ٥٠٠ / ۵۰۰, Arabic decimal ٫ – never "1,250" → 1 */
+const toNum = v => { if (typeof v === 'number') return isFinite(v) ? v : 0;
+  const s = String(v == null ? '' : v).replace(/[٠-٩]/g, d => d.charCodeAt(0) - 0x660).replace(/[۰-۹]/g, d => d.charCodeAt(0) - 0x6F0)
+    .replace(/٫/g, '.').replace(/[,\s٬ ]/g, '');
+  const n = parseFloat(s); return isFinite(n) ? n : 0; };
+const num = v => toNum(v);
 const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 const fmtDate = d => d ? d.split('-').reverse().join('.') : '';
 const copy = o => JSON.parse(JSON.stringify(o));
@@ -958,6 +963,8 @@ const normSite = s => { s = String(s ?? '').trim().toUpperCase().replace(/\s+/g,
 const fixSites = a => { (a || []).forEach(r => { if (r) r.site = normSite(r.site); }); return a || []; };
 let reports = ONLINE ? [] : fixSites(load(KEY_R, []));
 let pin = load(KEY_PIN, '');
+/* site reports use the person's own PIN (the Expenses PIN); the team PIN in Settings still works if one is set */
+const dsrPin = () => (typeof X !== 'undefined' && X.pin) || pin;
 let cur, dirty = false;
 
 /* ---------- row definitions per section ---------- */
@@ -1151,7 +1158,7 @@ $('photo-input').onchange = async e => {
       report.photos.push(p); dirty = true; if (cur === report) renderPhotos();
       if (ONLINE){
         const n = report.photos.length;
-        const r = await server('uploadPhoto', p.src, `${report.site} ${fmtDate(report.date)} ${n}.jpg`, pin);
+        const r = await server('uploadPhoto', p.src, `${report.site} ${fmtDate(report.date)} ${n}.jpg`, dsrPin());
         p.id = r.id; delete p.src; delete p.uploading;
       }
     } catch (err) {
@@ -1181,7 +1188,7 @@ function renderDocs(sec){
     report[k].push(p); dirty = true; if (cur === report) renderDocs(sec);
     if (!ONLINE){ toast('Photo added. Reading the items works in the online app only.'); return; }
     const what = sec === 'rec' ? 'received' : 'sent out';
-    const res = await server('scanDoc', p.src, sec, `${report.site} ${fmtDate(report.date)} ${what} ${report[k].length}.jpg`, pin);
+    const res = await server('scanDoc', p.src, sec, `${report.site} ${fmtDate(report.date)} ${what} ${report[k].length}.jpg`, dsrPin());
     p.id = res.id; delete p.src; delete p.uploading;
     const items = res.items || [];
     if (items.length){
@@ -1241,7 +1248,7 @@ document.addEventListener('input', e => {
   if (smap[t.id] || t.id==='s-mats'){
     keep(KEY_S, settings);
     clearTimeout(setTimer);
-    if (ONLINE) setTimer = setTimeout(() => server('saveSettings', settings, pin).then(() => toast('Settings saved')).catch(e => toast(errText(e))), 1000);
+    if (ONLINE) setTimer = setTimeout(() => server('saveSettings', settings, dsrPin()).then(() => toast('Settings saved')).catch(e => toast(errText(e))), 1000);
   }
   if (t.id==='search') renderList();
 });
@@ -1278,7 +1285,7 @@ document.addEventListener('click', async e => {
     const r = reports.find(x => x.id==d.rm);
     if (!r || !await ask(`Delete the report for ${fmtDate(r.date)} (${r.site})? This cannot be undone.`, 'Delete')) return;
     if (ONLINE){
-      try { reports = fixSites(await server('deleteReport', r.id, pin)); } catch (err) { toast(errText(err)); return; }
+      try { reports = fixSites(await server('deleteReport', r.id, dsrPin())); } catch (err) { toast(errText(err)); return; }
     } else { reports = reports.filter(x => x !== r); keep(KEY_R, reports); }
     renderList(); toast('Report deleted');
   }
@@ -1674,7 +1681,7 @@ async function save(){
   const r = copy(cur);
   const btn = $('b-save'); btn.disabled = true; btn.textContent = 'Saving…';
   try {
-    if (ONLINE) reports = fixSites(await server('saveReport', r, pin, dup ? String(dup.id) : ''));
+    if (ONLINE) reports = fixSites(await server('saveReport', r, dsrPin(), dup ? String(dup.id) : ''));
     else { reports = reports.filter(x => x!==dup && x.id!==r.id).concat(r); keep(KEY_R, reports); }
     dirty = false; keep(KEY_SITE, r.site); toast(ONLINE ? 'Report saved' : 'Report saved on this device'); return true;
   } catch (err) { toast('Not saved: ' + errText(err)); return false; }
@@ -1811,7 +1818,7 @@ $('b-print').onclick = async () => {
   if (!ONLINE) { printHere(); return; }
   const btn = $('b-print'); btn.disabled = true; btn.textContent = 'Making PDF…';
   try {
-    const res = await server('makePdf', copy(cur), LOGO, pin);
+    const res = await server('makePdf', copy(cur), LOGO, dsrPin());
     $('pdf-name').textContent = res.name + (res.photos ? ' · ' + res.photos + ' photo' + (res.photos > 1 ? 's' : '') : '');
     $('pdf-open').href = res.url;
     const caption = 'Daily Site Report ' + cur.site + ' ' + fmtDate(cur.date);
@@ -1895,7 +1902,7 @@ function openApp(tab){
 $('home').addEventListener('click', e => {
   const t = e.target.closest('[data-app],[data-go]'); if (!t) return;
   if (t.dataset.go) openApp(t.dataset.go);
-  else if (t.dataset.app === 'dsr') openApp();
+  else if (t.dataset.app === 'dsr') { if (ONLINE && !dsrPin()) { X.afterLogin = 'dsr'; openExp(); return; } openApp(); }   // sign in first
   else if (t.dataset.app === 'exp') { if (X.view !== 'form') X.view = 'home'; X.goAfter = 'home'; openExp(); }   // Expenses always opens on its own home
   else if (t.dataset.app === 'proj') { X.view = 'sites'; X.goAfter = 'sites'; openExp(); }
   else toast(t.dataset.app + ' is coming soon');
@@ -1916,7 +1923,7 @@ const XPAY = ['Cash', XOWNTR, 'Bank transfer', 'Cheque', 'Company card', 'Person
 const xCashLike = m => m === 'Cash' || m === XOWNTR;
 const aed = n => (+n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const dmy = d => d ? String(d).slice(0, 10).split('-').reverse().join('-') : '';
-const xr2 = v => Math.round((parseFloat(v) || 0) * 100) / 100;
+const xr2 = v => Math.round(toNum(v) * 100) / 100;
 const xIsAdmin = () => X.d && X.d.user.role === 'Admin';
 const xSeesAll = () => X.d && /Admin|Approver|Viewer/.test(X.d.user.role);
 const xCanAdd = () => X.d && X.d.user.role !== 'Viewer' && X.d.user.role !== 'Approver';
@@ -1957,7 +1964,8 @@ function xLoad(){
       else if (XVIEWS.has(v)) { const y = $('exp').scrollTop; xGo(v); $('exp').scrollTop = y; }   // refresh in place – same screen, same scroll
       X.goAfter = ''; })
     .catch(e => { const m = errText(e);
-      if (/PIN/i.test(m)) { X.pin = ''; keep('exp.pin', ''); X.d = null; keep('exp.cache', null); xLogin(m); }
+      if (/Too many wrong PINs/i.test(m)) toast(m);                 // sign-in paused for everyone: keep this phone signed in, show last data
+      else if (/PIN/i.test(m)) { X.pin = ''; keep('exp.pin', ''); X.d = null; keep('exp.cache', null); xLogin(m); }
       else if (!X.d) xMain().innerHTML = `<div class="empty">Could not load expenses. ${esc(m)}<br><br><button class="btn" data-xretry>Try again</button></div>`;
       else toast('Offline – showing last data'); });
 }
@@ -4893,7 +4901,10 @@ $('exp').addEventListener('click', async e => {
   if (b.id === 'x-go') {
     const p = $('x-pin').value.trim(); if (!p) { $('x-err').textContent = 'Enter your PIN.'; return; }
     b.disabled = true; b.textContent = 'Checking…';
-    try { await server('expLogin', p); X.pin = p; keep('exp.pin', p); xMain().innerHTML = '<div class="empty">Loading…</div>'; X.view = 'loading'; await xLoad(); }
+    try { await server('expLogin', p); X.pin = p; keep('exp.pin', p); xMain().innerHTML = '<div class="empty">Loading…</div>'; X.view = 'loading';
+      if (window.dsrLoad) dsrLoad();             // the same PIN opens the site reports
+      await xLoad();
+      if (X.afterLogin === 'dsr') { X.afterLogin = ''; document.body.classList.remove('at-exp'); openApp(); } }
     catch (er) { $('x-err').textContent = errText(er); b.disabled = false; b.textContent = 'Open'; }
     return;
   }
@@ -5362,23 +5373,28 @@ if (ONLINE){
   const apply = d => {
     reports = fixSites(d.reports);
     if (d.settings) { settings = Object.assign(settings, d.settings); keep(KEY_S, settings); }
-    $('pin-card').hidden = !d.pinRequired;
+    $('pin-card').hidden = true;          // site reports use each person's own PIN now
     $('store-hint').textContent = 'Reports and settings are shared with the whole team and saved in the Google Sheet.';
   };
   const cached = load(KEY_CACHE, null);
-  let autoCur = null;
-  if (cached) { apply(cached); $('sync').textContent = 'Updating…'; ready(); autoCur = cur; }
-  server('getAll').then(d => {
+  let autoCur = null, started = false;
+  if (cached) { apply(cached); $('sync').textContent = 'Updating…'; ready(); autoCur = cur; started = true; }
+  /* load (or reload after signing in) – the server only gives reports to someone with a valid PIN */
+  window.dsrLoad = () => server('getAll', dsrPin()).then(d => {
     keep(KEY_CACHE, d); apply(d);
     $('sync').textContent = 'Saved to Google Sheet';
-    if (!autoCur) ready();
+    if (!started) { ready(); started = true; }
     else { if (!dirty && cur === autoCur) startReport(cur.site); renderList(); if (!$('tab-reg').hidden) renderReg(); }
     renderHome();
-    if (d.pinRequired && !pin) toast('Enter the team PIN in Settings before saving');
   }).catch(e => {
-    if (autoCur) { $('sync').textContent = 'Offline – showing last data'; toast('Could not reach the Google Sheet. ' + errText(e)); }
-    else $('loading').textContent = 'Could not load reports. ' + errText(e);
+    const m = errText(e), needPin = /PIN/i.test(m) && !/Too many/i.test(m);
+    if (!started) { ready(); started = true; }
+    if (/Too many/i.test(m)) { $('sync').textContent = 'Sign-in paused – showing last data'; toast(m); }
+    else if (needPin) { $('sync').textContent = 'Sign in with your PIN'; toast('Sign in with your PIN (open Expenses) to see and save site reports'); }
+    else if (cached) { $('sync').textContent = 'Offline – showing last data'; toast('Could not reach the Google Sheet. ' + m); }
+    else toast('Could not load reports. ' + m);
   });
+  dsrLoad();
 } else {
   $('sync').textContent = 'This device only';
   $('store-hint').textContent = 'Opened as a file: reports are saved in this browser only.';
