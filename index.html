@@ -1959,7 +1959,7 @@ const xMain = () => $('x-main');
 /* screen history inside Expenses / Projects (pages only; a detail or form screen goes back to the page it was opened from) */
 function xPush(v){
   if (X.restoring || !XVIEWS.has(v)) return;
-  const top = X.stack[X.stack.length - 1], e = { v, code: X.siteCode, supp: X.suppName, pnl: X.pnlSite, ltr: X.ltrId, mr: X.mrId };
+  const top = X.stack[X.stack.length - 1], e = { v, code: X.siteCode, supp: X.suppName, pnl: X.pnlSite, ltr: X.ltrId, mr: X.mrId, vo: X.voId, vs: X.voSite };
   if (top && top.v === v && (v !== 'site' || top.code === X.siteCode)) X.stack[X.stack.length - 1] = e; else X.stack.push(e);
   if (X.stack.length > 40) X.stack.shift();
 }
@@ -1968,7 +1968,7 @@ function xBack(){
   if (top && top.v === cur && (cur !== 'site' || top.code === X.siteCode)) { st.pop(); top = st[st.length - 1]; }
   if (!top) return false;
   X.f = null; X.df = null; X.actf = null;
-  Object.assign(X, { siteCode: top.code, suppName: top.supp, pnlSite: top.pnl, ltrId: top.ltr, mrId: top.mr }); X.mf = null; X.mrAct = null;
+  Object.assign(X, { siteCode: top.code, suppName: top.supp, pnlSite: top.pnl, ltrId: top.ltr, mrId: top.mr, voId: top.vo, voSite: top.vs }); X.mf = null; X.mrAct = null; X.vf = null; X.voAct = null;
   X.restoring = true; try { xGo(top.v); } finally { X.restoring = false; }
   return true;
 }
@@ -1981,8 +1981,8 @@ function openExp(){
   xLoad();
 }
 /* screens xGo can draw by itself (lists and pages). Forms and detail screens are left alone when fresh data arrives. */
-const XVIEWS = new Set(['home', 'list', 'appr', 'count', 'adv', 'reimb', 'cost', 'budget', 'veh', 'bank', 'chq', 'docs', 'sites', 'new', 'site', 'supp', 'suppd', 'pnl', 'pnld', 'letters', 'ltrd', 'ltrnew', 'brec', 'srec', 'miss', 'sum', 'paysch', 'weekly', 'mrs', 'mrd']);
-const XPROJ = new Set(['sites', 'site', 'sitef', 'actf', 'paysch', 'weekly', 'mrs', 'mrd', 'mrf']);
+const XVIEWS = new Set(['home', 'list', 'appr', 'count', 'adv', 'reimb', 'cost', 'budget', 'veh', 'bank', 'chq', 'docs', 'sites', 'new', 'site', 'supp', 'suppd', 'pnl', 'pnld', 'letters', 'ltrd', 'ltrnew', 'brec', 'srec', 'miss', 'sum', 'paysch', 'weekly', 'mrs', 'mrd', 'vos', 'vod']);
+const XPROJ = new Set(['sites', 'site', 'sitef', 'actf', 'paysch', 'weekly', 'mrs', 'mrd', 'mrf', 'vos', 'vod', 'vof']);
 function xLoad(){
   return server('expAll', X.pin).then(d => { X.d = d; keep('exp.cache', d);
       const v = X.view;
@@ -2019,7 +2019,7 @@ function xGo(v){
   else if (v === 'count') xCount(); else if (v === 'adv') xAdv(); else if (v === 'reimb') xReimb();
   else if (v === 'cost') xCost(); else if (v === 'budget') xBudget(); else if (v === 'veh') xVeh();
   else if (v === 'bank') { if (was !== 'bank' && was !== 'detail' && was !== 'chqd') X.bankSel = ''; xBank(); } else if (v === 'chq') xChq();
-  else if (v === 'docs') xDocs(); else if (v === 'sites') xSites(); else if (v === 'new') xNewMenu(); else if (v === 'site') xSitePage(X.siteCode); else if (v === 'paysch') xPaySch(X.siteCode); else if (v === 'weekly') xWeekly(X.siteCode); else if (v === 'mrs') xMrList(); else if (v === 'mrd') xMrDetail(X.mrId);
+  else if (v === 'docs') xDocs(); else if (v === 'sites') xSites(); else if (v === 'new') xNewMenu(); else if (v === 'site') xSitePage(X.siteCode); else if (v === 'paysch') xPaySch(X.siteCode); else if (v === 'weekly') xWeekly(X.siteCode); else if (v === 'mrs') xMrList(); else if (v === 'mrd') xMrDetail(X.mrId); else if (v === 'vos') xVoList(); else if (v === 'vod') xVoDetail(X.voId);
   else if (v === 'supp') xSupp(); else if (v === 'suppd') xSuppDetail(X.suppName); else if (v === 'pnl') xPnl(); else if (v === 'pnld') xPnlSite(X.pnlSite);
   else if (v === 'letters') xLetters(); else if (v === 'ltrd') xLtrDetail(X.ltrId); else if (v === 'ltrnew') xLtrMenu(); else if (v === 'brec') xBankRec(); else if (v === 'srec') xSuppRec();
   else if (v === 'miss') xMiss(); else if (v === 'sum') { if (was !== 'sum') { X.sum = {}; X.sumDate = today(); } xSum(); }
@@ -2101,7 +2101,8 @@ function xHome(){
       const cnt = (d.counts || []).find(c => c.box === box), act = d.sites.filter(s => s.status !== 'Completed');
       return (xSeesAll() ? sec('Sites & clients', [
           tile('data-x="docs"', '--i-file', 'Invoices & certificates', unpaid.length ? unpaid.length + ' unpaid · AED ' + aed(unpaid.reduce((s, x) => s + x.total - xDocPaid(x), 0)) : 'All paid'),
-          xIsAdmin() ? tile('data-xnew="CLIENT RECEIPT"', '--i-wallet', 'Client paid us', 'Record a payment · prints receipt voucher') : '']) : '')
+          xIsAdmin() ? tile('data-xnew="CLIENT RECEIPT"', '--i-wallet', 'Client paid us', 'Record a payment · prints receipt voucher') : '',
+          (() => { const T = xVoTot(''); return tile('data-xvos=""', '--i-grid', 'Variations', T.n ? 'Approved AED ' + aed(T.ap) + (T.nPend ? ' · ' + T.nPend + ' waiting' : '') : 'Extra / omitted work per project'); })()]) : '')
         + (xSeesAll() ? sec('Bank & cheques', [
           tile('data-x="bank"', '--i-grid', 'Bank', bb.length ? 'AED ' + aed(bb.reduce((s, b) => s + b.bal, 0)) + ' in ' + bb.length + ' account' + (bb.length > 1 ? 's' : '') : 'Add your bank account first'),
           tile('data-x="chq"', '--i-file', 'Cheques', pch.length ? pch.length + ' not cleared' + (pch.filter(xChqDue).length ? ' · ' + pch.filter(xChqDue).length + ' due soon' : '') : 'Nothing waiting'),
@@ -3123,7 +3124,9 @@ function xSiteForm(code){
       ${f('project', 'Project', 'e.g. Villa G+1 + boundary wall')}
       <div class="x-two">${f('plot', 'Plot No.', '')}${f('location', 'Location', 'e.g. Khalifa City, Ras Al Khaimah')}</div>
       ${f('consultant', 'Consultant', '')}
-      <div class="x-two">${f('contract', 'Contract value (AED)', '0.00', 'inputmode="decimal"')}${f('variations', 'Approved variations (AED)', '0.00', 'inputmode="decimal"')}</div>
+      <div class="x-two">${f('contract', 'Contract value (AED)', '0.00', 'inputmode="decimal"')}${code && xVosOf(code).length
+        ? `<div><label>Approved variations (AED)</label><input value="${esc(aed(s.variations || 0))}" disabled aria-label="Approved variations"><small class="hint">From the variations log – change it there</small></div>`
+        : f('variations', 'Approved variations (AED)', '0.00', 'inputmode="decimal"')}</div>
       <div class="x-two">${f('retention', 'Retention %', String(X.d.settings.retention || 5), 'inputmode="decimal"')}${f('advance', 'Advance paid by client (AED)', '0.00', 'inputmode="decimal"')}</div>
       <div><label for="xs-status">Status</label><select id="xs-status" data-xs="status" ${ro ? 'disabled' : ''}>${['Active', 'On hold', 'Completed'].map(v => `<option${v === s.status ? ' selected' : ''}>${v}</option>`).join('')}</select></div>
     </div></div>
@@ -4063,6 +4066,134 @@ function xMrPrint(id){
     <div class="lh-sig" style="grid-template-columns:1fr 1fr${po ? ' 1fr' : ''}"><div>Requested by<small>${esc(m.by)}</small></div><div>Approved by<small>${esc(d.apBy || '')}</small></div>${po ? '<div>Supplier acceptance<small></small></div>' : ''}</div>`;
   lhPrint(po ? 'PURCHASE ORDER' : 'MATERIAL REQUEST', [['No.', esc(po && d.lpo ? d.lpo : m.no)], ['Date', dmy(po && d.apAt ? d.apAt : m.date)], ['Project', esc(m.site)]].concat(po && d.lpo ? [['Request', esc(m.no)]] : []), body);
 }
+/* ---------- Variations log: additions / omissions per project → approved total goes to the contract value ---------- */
+const XVO_REASONS = ['Client request', 'Design change', 'Site condition', 'Authority requirement', 'Other'];
+const XVO_ST = { Proposed: 'Pending', Submitted: 'Waiting', Approved: 'Approved', Rejected: 'Rejected', Cancelled: 'Cancelled' };
+const xVos = () => X.d.vos || [];
+const xVosOf = code => xVos().filter(v => v.site === code);
+const xVo = id => xVos().find(v => v.id === id);
+const xVoSign = v => (v.kind === 'Omission' ? -1 : 1) * toNum(v.amount);
+function xVoTot(code){
+  const L = code ? xVosOf(code) : xVos(), sum = a => xr2(a.reduce((s, v) => s + xVoSign(v), 0));
+  const ap = L.filter(v => v.status === 'Approved'), pend = L.filter(v => /Proposed|Submitted/.test(v.status));
+  const s = code ? xSite(code) || {} : {}, contract = xr2(s.contract);
+  return { n: L.length, ap: sum(ap), pend: sum(pend), sub: sum(L.filter(v => v.status === 'Submitted')), nPend: pend.length, contract, revised: xr2(contract + sum(ap)),
+    days: L.filter(v => v.status === 'Approved').reduce((a, v) => a + toNum(v.data.apDays != null ? v.data.apDays : v.data.days), 0) };
+}
+const xVoAmt = v => `${v.kind === 'Omission' ? '−' : '+'}${aed(v.amount)}`;
+function xVoList(){
+  X.view = 'vos'; const code = X.voSite || '', T = xVoTot(code), L = (code ? xVosOf(code) : xVos()).slice().sort((a, b) => b.date.localeCompare(a.date) || b.no.localeCompare(a.no));
+  const sites = [...new Set(X.d.sites.map(s => s.code))];
+  xMain().innerHTML = `${xCanBill() ? `<div class="x-big"><button class="in" data-xvonew>+ New variation<small>Extra or omitted work – cost and time</small></button></div>` : ''}
+    <select data-xvosite aria-label="Project" style="margin:10px 0">${['', ...sites].map(c => `<option value="${esc(c)}"${c === code ? ' selected' : ''}>${c ? esc(c) + ' · ' + esc((xSite(c) || {}).client || '') : 'All projects'}</option>`).join('')}</select>
+    ${code ? `<div class="card"><div class="body">
+      <div class="x-vrow"><span>Original contract</span><b>${aed(T.contract)}</b></div>
+      <div class="x-vrow"><span>Approved variations</span><b style="color:${T.ap < 0 ? 'var(--danger)' : 'var(--ok)'}">${T.ap < 0 ? '−' : '+'}${aed(Math.abs(T.ap))}</b></div>
+      <div class="x-vrow" style="border-top:2px solid var(--line)"><span><b>Revised contract</b></span><b>${aed(T.revised)}</b></div>
+      ${T.nPend ? `<div class="x-vrow"><span>Not approved yet (${T.nPend})</span><b class="hint">${T.pend < 0 ? '−' : '+'}${aed(Math.abs(T.pend))}</b></div>` : ''}
+      ${T.days ? `<div class="x-vrow"><span>Extra time approved</span><b>${T.days} days</b></div>` : ''}
+      ${L.length ? `<button class="btn sec" data-xvoreg style="width:100%;margin-top:10px">Print variations register</button>` : ''}</div></div>`
+    : `<div class="x-stats"><div><b>${xVos().filter(v => v.status === 'Approved').length}</b><small>Approved</small></div><div><b>${aed(T.ap)}</b><small>Approved AED (net)</small></div><div><b>${T.nPend}</b><small>Waiting</small></div></div>`}
+    <div class="x-list" style="margin-top:10px">${L.map(v => `<button class="x-it${v.status === 'Cancelled' ? ' cx' : ''}" data-xvoo="${esc(v.id)}"><span class="ic ${v.kind === 'Omission' ? '' : 'in'}">VO</span>
+      <span class="t"><b>${esc(v.no)} · ${esc(v.title)}</b><small>${dmy(v.date)}${v.data.days ? ' · ' + v.data.days + ' days' : ''}${v.data.reason ? ' · ' + esc(v.data.reason) : ''}</small><br><span class="x-st ${XVO_ST[v.status] || ''}">${esc(v.status)}</span></span>
+      <span class="a ${v.kind === 'Omission' ? 'out' : 'in'}">${xVoAmt(v)}</span></button>`).join('') || '<div class="empty">No variations yet.</div>'}</div>`;
+}
+function xVoForm(){
+  X.view = 'vof'; const f = X.vf, D = f.data, o = (v, l, cur) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(l)}</option>`;
+  const inp = (k, l, more, ph) => `<div><label for="xvf-${k}">${l}</label><input id="xvf-${k}" data-xvd="${k}" value="${esc(D[k] == null ? '' : D[k])}" ${more || ''} placeholder="${esc(ph || '')}"></div>`;
+  xMain().innerHTML = `<div class="x-form"><div class="card"><h2>${f.id ? 'EDIT ' + esc(f.no) : 'NEW VARIATION'}</h2><div class="body">
+    <div class="x-two"><div><label for="xvf-site">Project</label><select id="xvf-site" data-xvf="site"${f.id ? ' disabled' : ''}><option value="">Choose…</option>${X.d.sites.map(s => o(s.code, s.code + ' · ' + (s.client || ''), f.site)).join('')}</select></div>
+      <div><label for="xvf-date">Date</label><input id="xvf-date" type="date" data-xvf="date" value="${esc(f.date)}"></div></div>
+    <label for="xvf-title">Title</label><input id="xvf-title" data-xvf="title" value="${esc(f.title)}" placeholder="e.g. Extra bathroom on first floor">
+    <div class="x-two"><div><label for="xvf-kind">Type</label><select id="xvf-kind" data-xvf="kind">${o('Addition', 'Addition (extra work, + AED)', f.kind)}${o('Omission', 'Omission (work removed, − AED)', f.kind)}</select></div>
+      <div><label for="xvf-amount">Amount (AED, without VAT)</label><input id="xvf-amount" class="x-amt" data-xvf="amount" inputmode="decimal" value="${esc(f.amount)}" placeholder="0.00"><small class="hint" id="xvf-words"></small></div></div>
+    <label for="xvf-description">What changes</label><textarea id="xvf-description" data-xvd="description" rows="3" placeholder="Describe the extra / omitted work, quantities, drawings…">${esc(D.description || '')}</textarea>
+    <div class="x-two"><div><label for="xvf-reason">Reason</label><select id="xvf-reason" data-xvd="reason">${XVO_REASONS.map(r => o(r, r, D.reason || 'Client request')).join('')}</select></div>
+      ${inp('days', 'Extra time asked (days)', 'inputmode="numeric"', '0')}</div>
+    <div class="x-two">${inp('instructedBy', 'Instructed by', '', 'Client / consultant name')}${inp('instructionDate', 'Instruction date', 'type="date"')}</div>
+    <div class="x-two">${inp('boq', 'BOQ ref. (optional)', '', 'e.g. Bill 3 item 12')}${inp('letter', 'Our letter ref. (optional)', '', 'e.g. AT021/VAR/001')}</div>
+    <label for="xvf-notes">Notes (optional)</label><textarea id="xvf-notes" data-xvd="notes" rows="2">${esc(D.notes || '')}</textarea>
+    ${!f.id && f.site && !xVosOf(f.site).length && xr2((xSite(f.site) || {}).variations) ? `<p class="hint">This is the first entry for ${esc(f.site)}. The AED ${aed((xSite(f.site) || {}).variations)} of variations already on the project is carried over as VO/000.</p>` : ''}
+    <p class="x-err" id="xvf-err"></p></div></div></div>
+    <div class="x-save"><div><button class="btn sec" data-xvoback>Cancel</button><button class="btn" data-xvosave>${f.id ? 'Save changes' : 'Save'}</button></div></div>`;
+  xVoWords();
+}
+function xVoWords(){ const el = $('xvf-words'); if (el && X.vf) { const a = Math.abs(toNum(X.vf.amount)); el.textContent = a ? aedWords(a) : ''; } }
+function xVoDetail(id){
+  const v = xVo(id); if (!v) { xGo('vos'); return; }
+  X.view = 'vod'; X.voId = id; const D = v.data || {}, A = X.voAct && X.voAct.id === id ? X.voAct : null, admin = xIsAdmin(), can = xCanBill();
+  const dd = (k, val) => val === '' || val == null || val === 0 ? '' : `<dt>${k}</dt><dd>${esc(val)}</dd>`;
+  let panel = '';
+  if (A) { const ap = A.mode === 'Approved', rej = A.mode === 'Rejected', sub = A.mode === 'Submitted';
+    panel = `<div class="card" style="border:2px solid ${rej ? 'var(--danger)' : ap ? 'var(--ok)' : 'var(--brand,#1D7FD1)'}"><div class="body"><b>${ap ? 'Approved by the client / consultant' : rej ? 'Rejected' : 'Sent to the client / consultant'}</b>
+      <div class="x-two"><div><label for="xva-date">Date</label><input id="xva-date" type="date" data-xva="date" value="${esc(A.date)}"></div>
+        ${rej ? '' : `<div><label for="xva-ref">${ap ? 'Approval ref. (VO no., letter)' : 'Our letter / transmittal ref.'}</label><input id="xva-ref" data-xva="ref" value="${esc(A.ref)}"></div>`}</div>
+      ${ap ? `<div class="x-two"><div><label for="xva-amount">Approved amount (AED)</label><input id="xva-amount" class="x-amt" data-xva="amount" inputmode="decimal" value="${esc(A.amount)}"></div>
+        <div><label for="xva-days">Extra time approved (days)</label><input id="xva-days" data-xva="days" inputmode="numeric" value="${esc(A.days)}"></div></div>
+        <label for="xva-by">Approved by</label><input id="xva-by" data-xva="by" value="${esc(A.by)}" placeholder="Consultant / client name">` : ''}
+      <label for="xva-note">${rej ? 'Reason' : 'Note (optional)'}</label><input id="xva-note" data-xva="note" value="${esc(A.note)}">
+      <div class="x-ap-btns" style="grid-template-columns:1fr 1.4fr;margin-top:10px"><button class="btn sec" data-xvaclose>Back</button><button class="btn ${rej ? 'danger' : 'ok'}" data-xvago>Save</button></div></div></div>`; }
+  const tl = (D.hist || []).slice().reverse();
+  xMain().innerHTML = `<div class="card"><div class="body">
+      <div class="hint">${esc(v.no)} · ${esc(v.kind)}</div>
+      <div class="x-big-amt" style="color:${v.kind === 'Omission' ? 'var(--danger)' : 'var(--ok)'}">${xVoAmt(v)} <small style="font-size:14px">AED</small></div>
+      <b style="display:block;margin:4px 0 6px">${esc(v.title)}</b><span class="x-st ${XVO_ST[v.status] || ''}">${esc(v.status)}</span>
+      <dl class="x-dl" style="margin-top:12px">${dd('Project', v.site + ((xSite(v.site) || {}).client ? ' · ' + xSite(v.site).client : ''))}${dd('Date', dmy(v.date))}
+        ${D.claimed != null && xr2(D.claimed) !== xr2(v.amount) ? dd('Asked for', 'AED ' + aed(D.claimed)) : ''}${dd('Reason', D.reason)}${dd('Instructed by', D.instructedBy)}${dd('Instruction date', dmy(D.instructionDate))}
+        ${dd('Extra time asked', D.days ? D.days + ' days' : '')}${dd('Extra time approved', D.apDays != null && D.apDays !== '' ? D.apDays + ' days' : '')}${dd('BOQ ref.', D.boq)}${dd('Our letter', D.letter)}
+        ${dd('Submitted', D.subDate ? dmy(D.subDate) + (D.subRef ? ' · ' + D.subRef : '') : '')}${dd('Approved', D.apDate && v.status === 'Approved' ? dmy(D.apDate) + (D.apRef ? ' · ' + D.apRef : '') + (D.apBy ? ' · ' + D.apBy : '') : '')}
+        ${dd('Rejected because', v.status === 'Rejected' ? D.rejReason : '')}${dd('Entered', v.by + ' · ' + dmy(v.at))}</dl>
+      ${D.description ? `<div class="x-sec">What changes</div><p style="white-space:pre-wrap;margin:0">${esc(D.description)}</p>` : ''}
+      ${D.notes ? `<div class="x-sec">Notes</div><p style="white-space:pre-wrap;margin:0">${esc(D.notes)}</p>` : ''}
+      ${tl.length ? `<details class="x-fold" style="margin-top:10px"><summary>History<span>${tl.length}</span></summary><div>${tl.map(h => `<div class="x-vrow"><span>${esc(h.a)}${h.note ? ` <small class="hint">· ${esc(h.note)}</small>` : ''}</span><small>${esc(h.who)} · ${dmy(h.at)}</small></div>`).join('')}</div></details>` : ''}
+    </div></div>
+    ${panel}
+    ${!A ? `<div class="x-save"><div><button class="btn sec" data-xvoback>Back</button>
+      ${v.status !== 'Cancelled' ? `<button class="btn sec" data-xvoprint>Print</button>` : ''}
+      ${can && /Proposed|Submitted/.test(v.status) ? `<button class="btn sec" data-xvoletter>Write letter</button>` : ''}
+      ${can && v.status !== 'Cancelled' && (v.status !== 'Approved' || admin) ? `<button class="btn sec" data-xvoedit>Edit</button>` : ''}
+      ${can && v.status === 'Proposed' ? `<button class="btn" data-xvost="Submitted">Sent to client</button>` : ''}
+      ${can && /Proposed|Submitted/.test(v.status) ? `<button class="btn danger" data-xvost="Rejected">Rejected</button><button class="btn ok" data-xvost="Approved">Approved</button>` : ''}
+      ${can && v.status === 'Rejected' ? `<button class="btn sec" data-xvost="Submitted">Submit again</button>` : ''}
+      ${admin && v.status === 'Approved' && v.no.slice(-4) !== '/000' ? `<button class="btn sec" data-xvost="Submitted">Undo approval</button>` : ''}
+      ${can && /Proposed|Submitted|Rejected/.test(v.status) ? `<button class="btn sec" data-xvost="Cancelled" style="color:var(--danger)">Cancel</button>` : ''}</div></div>` : ''}`;
+  $('exp').scrollTop = A ? $('exp').scrollHeight : 0;
+}
+async function xVoSetStatus(status, info, btn){
+  if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+  try { X.d = await server('expVoStatus', X.voId, status, info, X.pin); keep('exp.cache', X.d); X.voAct = null; toast(xVo(X.voId).no + ' – ' + status.toLowerCase()); xVoDetail(X.voId); }
+  catch (e) { toast(errText(e)); if (btn) { btn.disabled = false; btn.textContent = 'Try again'; } }
+}
+function xVoPrint(id){
+  const v = xVo(id); if (!v) return; const D = v.data, s = xSite(v.site) || {}, ap = v.status === 'Approved', vr = X.d.settings.vatRate, a = toNum(v.amount), sign = v.kind === 'Omission' ? -1 : 1;
+  const T = xVoTot(v.site), kv = (k, x) => x === '' || x == null ? '' : `<tr><th>${k}</th><td>${x}</td></tr>`;
+  const body = `<div class="lh-grid"><div class="lh-card"><small>Project</small><b>${esc(s.project || v.site)}</b><div>${esc(s.client || '')}</div><div>${esc([s.plot ? 'Plot ' + s.plot : '', s.location].filter(Boolean).join(', '))}</div>${s.consultant ? `<div>Consultant: ${esc(s.consultant)}</div>` : ''}</div>
+      <div class="lh-card"><small>Variation</small><b>${esc(v.title)}</b><div>${esc(v.kind)} · ${esc(D.reason || '')}</div>${D.instructedBy ? `<div>Instructed by ${esc(D.instructedBy)}${D.instructionDate ? ' on ' + dmy(D.instructionDate) : ''}</div>` : ''}</div></div>
+    ${D.description ? `<div class="lh-sec">Description of the change</div><div class="lh-note" style="white-space:pre-wrap;font-size:9.4pt">${esc(D.description)}</div>` : ''}
+    <div class="lh-sec">Cost and time</div>
+    <table class="lh-tb lh-kv"><tbody>${kv('Type', esc(v.kind))}${kv(ap ? 'Approved amount (excl. VAT)' : 'Amount (excl. VAT)', (sign < 0 ? '− ' : '') + 'AED ' + aed(a))}
+      ${D.claimed != null && xr2(D.claimed) !== xr2(a) ? kv('Amount asked for', 'AED ' + aed(D.claimed)) : ''}${kv('VAT ' + vr + '%', (sign < 0 ? '− ' : '') + 'AED ' + aed(xr2(a * vr / 100)))}
+      ${kv('Total incl. VAT', '<b>' + (sign < 0 ? '− ' : '') + 'AED ' + aed(xr2(a * (1 + vr / 100))) + '</b>')}${kv('Time impact', D.days ? D.days + ' days' + (D.apDays != null && D.apDays !== '' && ap ? ' (approved ' + D.apDays + ' days)' : '') : 'None')}
+      ${kv('BOQ reference', esc(D.boq || ''))}${kv('Our letter', esc(D.letter || ''))}</tbody></table>
+    <div class="lh-words">${aedWords(xr2(a * (1 + vr / 100)))}${sign < 0 ? ' (deduction)' : ''}</div>
+    <div class="lh-sec">Effect on the contract</div>
+    <table class="lh-tot" style="width:110mm"><tr><td>Original contract value</td><td class="n">${aed(T.contract)}</td></tr><tr><td>Approved variations ${ap ? '(including this one)' : 'so far'}</td><td class="n">${aed(T.ap)}</td></tr>
+      ${ap ? '' : `<tr><td>This variation</td><td class="n">${sign < 0 ? '−' : '+'}${aed(a)}</td></tr>`}<tr class="grand"><td>${ap ? 'Revised' : 'Revised if approved'} (excl. VAT)</td><td class="n">${aed(xr2(T.revised + (ap ? 0 : sign * a)))}</td></tr></table>
+    <div class="lh-sig" style="grid-template-columns:1fr 1fr 1fr"><div>Contractor<small>Al Tarwi Building Contracting</small></div><div>Consultant<small>${esc(s.consultant || '')}</small></div><div>Client<small>${esc(s.client || '')}</small></div></div>`;
+  lhPrint(ap ? 'VARIATION ORDER' : 'VARIATION REQUEST', [['No.', esc(v.no)], ['Date', dmy(ap && D.apDate ? D.apDate : v.date)], ['Project', esc(v.site)]].concat(ap && D.apRef ? [['Approval', esc(D.apRef)]] : []), body);
+}
+function xVoRegPrint(code){
+  const s = xSite(code) || {}, T = xVoTot(code), L = xVosOf(code).filter(v => v.status !== 'Cancelled').sort((a, b) => a.no.localeCompare(b.no));
+  const body = `<div class="lh-grid"><div class="lh-card"><small>Project</small><b>${esc(s.project || code)}</b><div>${esc(s.client || '')}</div><div>${esc([s.plot ? 'Plot ' + s.plot : '', s.location].filter(Boolean).join(', '))}</div></div>
+      <div class="lh-card"><small>Contract</small><b>Revised AED ${aed(T.revised)}</b><div>Original ${aed(T.contract)} · approved variations ${aed(T.ap)}</div>${T.nPend ? `<div>Waiting for approval: ${T.nPend} (${aed(T.pend)})</div>` : ''}${T.days ? `<div>Extra time approved: ${T.days} days</div>` : ''}</div></div>
+    <table class="lh-tb"><thead><tr><th>VO No.</th><th>Date</th><th>Description</th><th>Status</th><th class="n">Asked (AED)</th><th class="n">Approved (AED)</th><th class="n">Days</th></tr></thead><tbody>
+      ${L.map(v => { const sg = v.kind === 'Omission' ? '−' : '', ap = v.status === 'Approved';
+        return `<tr><td style="white-space:nowrap">${esc(v.no)}</td><td style="white-space:nowrap">${dmy(v.date)}</td><td>${esc(v.title)}${v.kind === 'Omission' ? ' <i>(omission)</i>' : ''}</td><td>${esc(v.status)}</td>
+          <td class="n">${sg}${aed(v.data.claimed != null ? v.data.claimed : v.amount)}</td><td class="n">${ap ? '<b>' + sg + aed(v.amount) + '</b>' : ''}</td><td class="n">${ap ? (v.data.apDays != null && v.data.apDays !== '' ? v.data.apDays : v.data.days || '') : v.data.days || ''}</td></tr>`; }).join('')}
+      <tr><td colspan="5"><b>Total approved (net)</b></td><td class="n"><b>${aed(T.ap)}</b></td><td class="n"><b>${T.days || ''}</b></td></tr></tbody></table>
+    <p class="lh-note">Amounts exclude VAT. Omissions are shown with a minus sign.</p>`;
+  lhPrint('VARIATIONS REGISTER', [['Project', esc(code)], ['Date', dmy(today())], ['Revised', aed(T.revised)]], body);
+}
 /* Money: client documents, payments, costs, expenses (admin / MD) */
 function xProjMoney(code){
   const s = xSite(code), d = X.d, m = xSiteMoney(code);
@@ -4079,7 +4210,9 @@ function xProjMoney(code){
   return `<div class="x-stats"><div><b>${aed(m.inv)}</b><small>Invoiced</small></div><div><b>${aed(m.rec)}</b><small>Received</small></div><div><b class="${m.due > 0 ? 'neg' : ''}">${aed(m.due)}</b><small>Still due</small></div></div>
     ${rev ? `<p class="hint" style="margin:8px 0 0">Contract AED ${aed(rev)} · work done ${pct}% (last certificate)</p>` : ''}
     ${xSeesAll() ? (() => { const ps = xPs(code), c = ps ? xPayCalc(ps, xPsContract(code)) : null;
-      return `<button class="x-it" data-x="paysch" style="margin-top:10px"><span class="ic tr">%</span><span class="t"><b>Stage payment schedule</b><small>${c ? c.rows.filter(r => r.status === 'Paid').length + ' of ' + c.rows.filter(r => r.pct > 0).length + ' stages paid · received ' + aed(c.received) + (c.appliedAmt ? ' · applied ' + aed(c.appliedAmt) : '') : 'Not set up – stages %, maintenance, owner advance, consultant'}</small></span></button>`; })() : ''}
+      const T = xVoTot(code);
+      return `<button class="x-it" data-xvos="${esc(code)}" style="margin-top:10px"><span class="ic in">VO</span><span class="t"><b>Variations log</b><small>${T.n ? 'Approved ' + (T.ap < 0 ? '−' : '+') + aed(Math.abs(T.ap)) + ' · revised contract ' + aed(T.revised) + (T.nPend ? ' · ' + T.nPend + ' waiting (' + aed(T.pend) + ')' : '') : 'Extra / omitted work – asked, approved, contract value'}</small></span></button>
+      <button class="x-it" data-x="paysch" style="margin-top:10px"><span class="ic tr">%</span><span class="t"><b>Stage payment schedule</b><small>${c ? c.rows.filter(r => r.status === 'Paid').length + ' of ' + c.rows.filter(r => r.pct > 0).length + ' stages paid · received ' + aed(c.received) + (c.appliedAmt ? ' · applied ' + aed(c.appliedAmt) : '') : 'Not set up – stages %, maintenance, owner advance, consultant'}</small></span></button>`; })() : ''}
     <div class="x-big" style="margin-top:10px">${xIsAdmin() ? `<button class="rq" data-xreqnew="${esc(code)}">Payment request<small>Ask the client – from progress</small></button><button class="in" data-xnewsite="CLIENT RECEIPT">Client paid<small>Receipt voucher</small></button>` : ''}
       ${xCanAdd() || xCanBill() ? `<button class="out" data-xnewsite="EXPENSE">+ Expense<small>For this project</small></button>` : ''}</div>
     ${fold('Money from the client', docs.length + ' documents · ' + recs.length + ' payments', `
@@ -5524,6 +5657,36 @@ $('exp').addEventListener('click', async e => {
   if (D.xweek) { X.siteCode = D.xweek; X.wkMon = xWkMon(today()); return xGo('weekly'); }
   if (D.xwkmove) { X.wkMon = xAddDays(X.wkMon, +D.xwkmove); if (X.wkMon > xWkMon(today())) X.wkMon = xWkMon(today()); xWeekly(X.siteCode); return; }
   if ('xwkprint' in D) { b.disabled = true; try { await xWkPrint(X.siteCode); } finally { b.disabled = false; } return; }
+  /* variations log */
+  if ('xvos' in D) { X.voSite = D.xvos || ''; return xGo('vos'); }
+  if ('xvonew' in D) { X.vf = { site: X.voSite || '', date: today(), title: '', kind: 'Addition', amount: '', data: { reason: 'Client request' } }; xVoForm(); return; }
+  if ('xvoback' in D) { X.vf = null; X.voAct = null; if (!xBack()) xGo('vos'); return; }
+  if ('xvosave' in D && X.vf) { const f = X.vf, err = $('xvf-err');
+    if (!f.site) { err.textContent = 'Choose the project.'; return; }
+    if (!String(f.title || '').trim()) { err.textContent = 'Write the title – what the variation is.'; return; }
+    if (!(Math.abs(toNum(f.amount)) > 0) && !await ask('The amount is 0. Save it anyway (amount still to be priced)?', 'Save')) return;
+    b.disabled = true; b.textContent = 'Saving…';
+    try { const before = new Set(xVos().map(v => v.id)); X.d = await server('expSaveVo', f, X.pin); keep('exp.cache', X.d);
+      const v = f.id ? xVo(f.id) : xVos().find(x => !before.has(x.id) && x.no.slice(-4) !== '/000'); X.vf = null; toast(f.id ? 'Variation changed' : 'Variation ' + (v ? v.no : '') + ' saved');
+      if (v) { X.voId = v.id; X.voSite = v.site; xGo('vod'); } else xGo('vos'); }
+    catch (er) { err.textContent = errText(er); b.disabled = false; b.textContent = 'Try again'; }
+    return; }
+  if (D.xvoo) { X.voAct = null; X.voId = D.xvoo; return xGo('vod'); }
+  if ('xvoedit' in D) { const v = xVo(X.voId); X.vf = { id: v.id, no: v.no, site: v.site, date: v.date, title: v.title, kind: v.kind, amount: String(v.amount), data: Object.assign({}, v.data) }; xVoForm(); return; }
+  if (D.xvost) { const v = xVo(X.voId), st = D.xvost;
+    if (st === 'Cancelled') { if (!await ask('Cancel ' + v.no + '? It stays in the log as cancelled.', 'Cancel it')) return; return xVoSetStatus('Cancelled', {}, b); }
+    if (st === 'Submitted' && v.status === 'Approved') { if (!await ask('Undo the approval of ' + v.no + '? The contract value goes down by AED ' + aed(v.amount) + '.', 'Undo approval')) return; return xVoSetStatus('Submitted', { note: 'Approval undone' }, b); }
+    X.voAct = { id: v.id, mode: st, date: today(), ref: st === 'Approved' ? '' : (v.data.letter || ''), amount: String(v.amount), days: String(v.data.days || ''), by: v.data.instructedBy || '', note: '' }; xVoDetail(v.id); return; }
+  if ('xvaclose' in D) { X.voAct = null; xVoDetail(X.voId); return; }
+  if ('xvago' in D && X.voAct) { const A = X.voAct;
+    if (A.mode === 'Rejected' && !A.note.trim()) { toast('Write the reason'); return; }
+    return xVoSetStatus(A.mode, { date: A.date, ref: A.ref, amount: A.amount, days: A.days, by: A.by, note: A.note }, b); }
+  if ('xvoprint' in D) { xVoPrint(X.voId); return; }
+  if ('xvoreg' in D) { xVoRegPrint(X.voSite); return; }
+  if ('xvoletter' in D) { const v = xVo(X.voId); xLtrNew('VAR', v.site); const f = X.lf;
+    Object.assign(f.data, { description: (v.title + (v.data.description ? '\n' + v.data.description : '')).replace(/[.\s]+$/, ''), reason: v.data.reason || f.data.reason, instructedBy: v.data.instructedBy || '',
+      instructionDate: v.data.instructionDate || '', cost: String((v.kind === 'Omission' ? -1 : 1) * toNum(v.amount)), days: v.data.days ? String(v.data.days) : '' });
+    f.subject = xLtrSubject(f); f.data.body = xLtrText(f); xLtrForm(); toast('Letter filled from ' + v.no + ' – put its number in the variation afterwards'); return; }
   /* material requests */
   if (D.xmrsitego) { X.mrSite = D.xmrsitego; X.mrFilt = { st: 'open', site: D.xmrsitego }; return xGo('mrs'); }
   if ('xmrs' in D) { X.mrFilt ={ st: D.xmrs || 'open', site: X.mrSite || '' }; return xGo('mrs'); }
@@ -5642,6 +5805,10 @@ $('exp').addEventListener('click', async e => {
 $('exp').addEventListener('input', e => {
   const t = e.target;
   if ('xwknote' in t.dataset && X.siteCode && X.wkMon) { keep(xWkNoteKey(X.siteCode, X.wkMon), t.value); return; }
+  if (t.dataset.xvf && X.vf) { X.vf[t.dataset.xvf] = t.value; if (t.dataset.xvf === 'amount') xVoWords(); if (t.dataset.xvf === 'site' && !X.vf.id) xVoForm(); return; }
+  if (t.dataset.xvd && X.vf) { X.vf.data[t.dataset.xvd] = t.value; return; }
+  if ('xvosite' in t.dataset) { X.voSite = t.value; xVoList(); return; }
+  if (t.dataset.xva && X.voAct) { X.voAct[t.dataset.xva] = t.value; return; }
   if (t.dataset.xm && X.mf) { X.mf[t.dataset.xm] = t.value; return; }
   if (t.dataset.xmi && X.mf) { const [i, k] = t.dataset.xmi.split('|'); X.mf.items[+i][k] = t.value; return; }
   if ('xmrsite' in t.dataset) { X.mrSite = t.value; X.mrFilt.site = t.value; xMrList(); return; }
