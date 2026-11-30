@@ -492,6 +492,8 @@ body.at-home .bar{display:none!important}
 .hbtn{flex:none;position:relative;width:38px;height:38px;border-radius:12px;border:1px solid #ffffff2e;background:#ffffff1c;cursor:pointer;transition:background .25s,transform .25s}
 .hbtn:hover{background:#ffffff33}.hbtn:active{transform:scale(.92)}
 .hbtn::before{content:"";position:absolute;inset:0;background:#fff;-webkit-mask:var(--i-home) center/19px no-repeat;mask:var(--i-home) center/19px no-repeat}
+.hbtn.ht{color:#fff;font:700 24px/1 var(--f-body);display:grid;place-items:center;padding:0 0 3px}.hbtn.ht::before{display:none}.hbtn[hidden]{display:none}
+.hbtn.spin{animation:xspin .9s linear infinite}@keyframes xspin{to{transform:rotate(360deg)}}
 @media print{#home,#exp{display:none!important}}
 .top img.lh{display:none!important}
 .top .mark{width:42px;height:42px;flex:none;border-radius:12px;box-shadow:0 4px 14px #0005;animation:pop .7s var(--ease) both;transition:all .35s var(--ease)}
@@ -753,9 +755,10 @@ button.x-bk{text-align:left;border:0;cursor:pointer;font:inherit;color:inherit}
 </section>
 <section id="exp" aria-label="Al Tarwi Expenses">
   <div class="x-head"><div class="x-top">
+    <button class="hbtn ht" id="x-backbtn" data-xbackbtn aria-label="Back" title="Back" hidden>‹</button>
     <button class="hbtn" data-xhome aria-label="Al Tarwi home" title="Al Tarwi home"></button>
     <svg class="mark" viewBox="0 0 120 120" aria-hidden="true"><use href="#at-mark"/></svg>
-    <h1 id="x-title">Expenses</h1><button class="x-user" id="x-user" hidden></button>
+    <h1 id="x-title">Expenses</h1><button class="hbtn ht" id="x-refresh" data-xrefresh aria-label="Refresh – get the latest data" title="Refresh" hidden>↻</button><button class="x-user" id="x-user" hidden></button>
   </div>
   <nav class="x-nav" id="x-nav" hidden><button data-x="home" class="on">Home</button><button data-x="list">Entries</button></nav></div>
   <div class="x-main" id="x-main"></div>
@@ -1981,22 +1984,22 @@ function openExp(){
   xLoad();
 }
 /* screens xGo can draw by itself (lists and pages). Forms and detail screens are left alone when fresh data arrives. */
-const XVIEWS = new Set(['home', 'list', 'appr', 'count', 'adv', 'reimb', 'cost', 'budget', 'veh', 'bank', 'chq', 'docs', 'sites', 'new', 'site', 'supp', 'suppd', 'pnl', 'pnld', 'letters', 'ltrd', 'ltrnew', 'brec', 'srec', 'miss', 'sum', 'paysch', 'weekly', 'mrs', 'mrd', 'vos', 'vod', 'sns', 'snd', 'dxs', 'dxd', 'pht']);
+const XVIEWS = new Set(['home', 'list', 'appr', 'count', 'adv', 'reimb', 'cost', 'budget', 'veh', 'bank', 'chq', 'docs', 'sites', 'new', 'site', 'supp', 'suppd', 'pnl', 'pnld', 'letters', 'ltrd', 'ltrnew', 'brec', 'srec', 'miss', 'sum', 'paysch', 'weekly', 'mrs', 'mrd', 'vos', 'vod', 'sns', 'snd', 'dxs', 'dxd', 'pht', 'acct']);
 const XPROJ = new Set(['sites', 'site', 'sitef', 'actf', 'paysch', 'weekly', 'mrs', 'mrd', 'mrf', 'vos', 'vod', 'vof', 'sns', 'snd', 'snf', 'pht']);
 function xLoad(){
   return server('expAll', X.pin).then(d => { X.d = d; keep('exp.cache', d);
       const v = X.view;
       if (v === 'login' || v === 'loading') xGo(X.goAfter || 'home');
       else if (XVIEWS.has(v)) { const y = $('exp').scrollTop; xGo(v); $('exp').scrollTop = y; }   // refresh in place – same screen, same scroll
-      X.goAfter = ''; })
+      X.goAfter = ''; return true; })
     .catch(e => { const m = errText(e);
       if (/Too many wrong PINs/i.test(m)) toast(m);                 // sign-in paused for everyone: keep this phone signed in, show last data
       else if (/PIN/i.test(m)) { X.pin = ''; keep('exp.pin', ''); X.d = null; keep('exp.cache', null); xPiForget(); xLogin(m); }
       else if (!X.d) xMain().innerHTML = `<div class="empty">Could not load expenses. ${esc(m)}<br><br><button class="btn" data-xretry>Try again</button></div>`;
-      else toast('Offline – showing last data'); });
+      else toast('Offline – showing last data'); return false; });
 }
 function xLogin(err){
-  X.view = 'login'; $('x-nav').hidden = $('x-user').hidden = true;
+  X.view = 'login'; $('x-nav').hidden = $('x-user').hidden = $('x-refresh').hidden = $('x-backbtn').hidden = true;
   xMain().innerHTML = `<div class="x-login"><svg viewBox="0 0 120 120" aria-hidden="true"><use href="#at-mark"/></svg>
     <h2>Al Tarwi Expenses</h2><p class="hint">Enter your personal PIN</p>
     <input id="x-pin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" aria-label="Your PIN">
@@ -2008,7 +2011,8 @@ const xCanApprove = () => X.d && /Admin|Approver/.test(X.d.user.role);
 const xPending = () => X.d.txns.filter(t => t.status === 'Pending MD');
 const xClosed = d => (X.d.closed || []).indexOf(String(d || '').slice(0, 7)) >= 0;
 function xGo(v){
-  const was = X.view; X.view = v; $('x-nav').hidden = $('x-user').hidden = false; xPush(v);
+  const was = X.view; X.view = v; $('x-nav').hidden = $('x-user').hidden = $('x-refresh').hidden = false; xPush(v);
+  $('x-backbtn').hidden = v === 'home';
   $('x-user').textContent = X.d.user.name.split(' ')[0] + ' · ' + X.d.user.role;
   const n = xPending().length, proj = XPROJ.has(v);
   $('x-title').textContent = proj ? 'Projects' : 'Expenses';
@@ -2019,7 +2023,7 @@ function xGo(v){
   else if (v === 'count') xCount(); else if (v === 'adv') xAdv(); else if (v === 'reimb') xReimb();
   else if (v === 'cost') xCost(); else if (v === 'budget') xBudget(); else if (v === 'veh') xVeh();
   else if (v === 'bank') { if (was !== 'bank' && was !== 'detail' && was !== 'chqd') X.bankSel = ''; xBank(); } else if (v === 'chq') xChq();
-  else if (v === 'docs') xDocs(); else if (v === 'sites') xSites(); else if (v === 'new') xNewMenu(); else if (v === 'site') xSitePage(X.siteCode); else if (v === 'paysch') xPaySch(X.siteCode); else if (v === 'weekly') xWeekly(X.siteCode); else if (v === 'mrs') xMrList(); else if (v === 'mrd') xMrDetail(X.mrId); else if (v === 'vos') xVoList(); else if (v === 'vod') xVoDetail(X.voId); else if (v === 'sns') xSnList(); else if (v === 'snd') xSnDetail(X.snId); else if (v === 'dxs') xDxList(); else if (v === 'dxd') xDxDetail(X.dxId); else if (v === 'pht') xPhList();
+  else if (v === 'docs') xDocs(); else if (v === 'sites') xSites(); else if (v === 'new') xNewMenu(); else if (v === 'site') xSitePage(X.siteCode); else if (v === 'paysch') xPaySch(X.siteCode); else if (v === 'weekly') xWeekly(X.siteCode); else if (v === 'mrs') xMrList(); else if (v === 'mrd') xMrDetail(X.mrId); else if (v === 'vos') xVoList(); else if (v === 'vod') xVoDetail(X.voId); else if (v === 'sns') xSnList(); else if (v === 'snd') xSnDetail(X.snId); else if (v === 'dxs') xDxList(); else if (v === 'dxd') xDxDetail(X.dxId); else if (v === 'pht') xPhList(); else if (v === 'acct') xAcct();
   else if (v === 'supp') xSupp(); else if (v === 'suppd') xSuppDetail(X.suppName); else if (v === 'pnl') xPnl(); else if (v === 'pnld') xPnlSite(X.pnlSite);
   else if (v === 'letters') xLetters(); else if (v === 'ltrd') xLtrDetail(X.ltrId); else if (v === 'ltrnew') xLtrMenu(); else if (v === 'brec') xBankRec(); else if (v === 'srec') xSuppRec();
   else if (v === 'miss') xMiss(); else if (v === 'sum') { if (was !== 'sum') { X.sum = {}; X.sumDate = today(); } xSum(); }
@@ -2039,6 +2043,24 @@ function xAppr(){
         : `<div class="x-ap-btns"><button class="btn sec" data-xopen="${esc(t.id)}">Details</button>
         <button class="btn danger" data-xrej="${esc(t.id)}">Reject</button><button class="btn ok" data-xok="${esc(t.id)}">Approve</button></div>`}
     </div></div>`).join('') : '<div class="empty">Nothing is waiting for approval.</div>');
+}
+/* ---------- my account: email alerts, sign out ---------- */
+const XNT = [['appr', 'Entries waiting for my approval', 'MD / admin'], ['rej', 'My entry is rejected', ''], ['hand', 'Cash handed over to me', ''],
+  ['mr', 'Material requests (new ones to approve, mine approved / rejected)', ''], ['summary', 'Morning summary at 7 am – only on days with something to do', '']];
+function xAcct(){
+  X.view = 'acct'; const u = X.d.user, cur = X.d.notify || { email: '', alerts: {} };
+  const n = X.nf || (X.nf = { email: cur.email || '', alerts: Object.assign({ appr: true, rej: true, hand: true, mr: true, summary: true }, cur.alerts || {}) });
+  const boss = xCanApprove();
+  xMain().innerHTML = `<div class="card"><div class="body"><div class="hint">Signed in as</div><b style="font-size:18px">${esc(u.name)}</b><div class="hint">${esc(u.role)}${u.box ? ' · cash box ' + esc(u.box) : ''}</div></div></div>
+    <div class="card" style="margin-top:10px"><h2>EMAIL ALERTS</h2><div class="body">
+      <p class="hint" style="margin-top:0">The app emails you when something needs you. Leave the address empty to get no emails.</p>
+      <label for="xnt-email">Your email address</label><input id="xnt-email" data-xnt="email" type="email" inputmode="email" autocomplete="email" value="${esc(n.email)}" placeholder="name@example.com">
+      <div class="x-sec">Send me an email when</div>
+      ${XNT.filter(([k]) => k !== 'appr' || boss).map(([k, l]) => `<label class="x-tog"><input type="checkbox" data-xntk="${k}" ${n.alerts[k] !== false ? 'checked' : ''}> ${esc(l)}</label>`).join('')}
+      <p class="x-err" id="xnt-err"></p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-xntsave style="flex:1">Save</button>${cur.email ? '<button class="btn sec" data-xnttest style="flex:1">Send me a test email</button>' : ''}</div>
+      <p class="hint">Phone pop-up notifications are coming next.</p></div></div>
+    <button class="btn sec" data-xsignout style="width:100%;margin-top:14px;color:var(--danger)">Sign out of Expenses on this phone</button>`;
 }
 /* ---------- private receipts: receipt / cheque photos are not public on Drive – the app asks the server (with the PIN) ---------- */
 /* small pictures already seen are kept on this phone (only pictures this person was allowed to see) so they show at once, also offline */
@@ -2068,7 +2090,8 @@ function xPiLoad(){
       .finally(() => { ids.forEach(id => XPI.pending.delete(id)); xPiLoad(); }); }
 }
 window.addEventListener('online', () => { XPI.fail = {}; xPiLoad(); });
-new MutationObserver(() => { clearTimeout(XPI.t); XPI.t = setTimeout(xPiLoad, 60); }).observe(document.body, { childList: true, subtree: true });
+new MutationObserver(() => { clearTimeout(XPI.t); XPI.t = setTimeout(() => { xPiLoad();
+  const bb = $('x-backbtn'); if (bb) bb.hidden = !X.d || /^(home|login|loading)$/.test(X.view || 'home'); }, 60); }).observe(document.body, { childList: true, subtree: true });
 async function xPiOpen(id){
   toast('Opening…'); let w = null;
   try { const r = await server('expImg', [id], 'f', X.pin), u = (r || {})[id];
@@ -2633,7 +2656,11 @@ function xRc(){
   $('x-rc').innerHTML = f.receipts.map((p, i) => `<div class="ph${p.uploading ? ' up' : ''}">${/^data:application\/pdf/.test(p.src || '')
       ? '<span style="display:grid;place-items:center;width:100%;height:100%;font:800 15px var(--f-display);color:#a93226;background:#fdecea">PDF</span>'
       : xRcImg(p, 'Receipt ' + (i + 1))}<button type="button" data-xdelrc="${i}" aria-label="Remove photo">×</button></div>`).join('')
-    + `<button type="button" class="add" data-xaddrc>+ Photo / PDF</button>`;
+    + `<button type="button" class="add" data-xaddrc>+ Photo / PDF</button>`
+    + (/^(EXPENSE|BILL)$/.test(f.type) ? `<button type="button" class="add" data-xscan="bill" style="border-style:solid;color:var(--blue)">Scan &amp; fill<br><small style="font-weight:500">photo / PDF fills the form</small></button>` : '');
+  const unread = /^(EXPENSE|BILL)$/.test(f.type) ? f.receipts.find(p => p.id && !p.uploading && !(f._read || []).includes(p.id)) : null;
+  const old = $('x-rcread'); if (old) old.remove();
+  if (unread) $('x-rc').insertAdjacentHTML('afterend', `<button type="button" class="linkbtn" id="x-rcread" data-xscanid="${esc(unread.id)}" style="margin:6px 0 0">Fill the form from this receipt</button>`);
   xLive();
 }
 function xLive(){
@@ -3576,6 +3603,28 @@ async function xDocPrint(d){
   }
 }
 
+/* fill the expense / bill form from what was read on a bill or receipt (new scan, or a photo already attached) */
+function xBillFill(r){
+  const f = X.f; if (!f) return; const o = r.data || {};
+  const num2 = v => xr2(String(v == null ? '' : v).replace(/[^\d.]/g, '')), okDate = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? v : '';
+  (f._read = f._read || []).push(r.id);
+  if (r.data) {
+    if (num2(o.total)) f.amount = num2(o.total).toFixed(2);
+    if (okDate(o.date)) f.date = o.date;
+    if (o.supplier) f.party = String(o.supplier).trim();
+    if (num2(o.vat) > 0) { f.vat = true; if (o.trn) f.trn = String(o.trn).replace(/\D/g, ''); }
+    const lines = (o.lines || []).filter(l => l && (l.desc || l.amount)).map(l => ({ desc: String(l.desc || '').trim(), qty: String(l.qty || '').trim(), unit: String(l.unit || '').trim(), rate: String(l.rate || '').trim(), amount: String(l.amount || '').trim() }));
+    if (lines.length) { f.lines = lines; if (!f.item) f.item = lines.length === 1 ? lines[0].desc : lines[0].desc + ' + ' + (lines.length - 1) + ' more'; }
+    if (o.invoiceNo && !f.desc) f.desc = 'Bill No. ' + o.invoiceNo;
+    if (o.invoiceNo && f.type === 'BILL' && !f.ref) f.ref = String(o.invoiceNo).trim();
+    if (o.arabic && String(o.translation || '').trim()) {          // Arabic bill: keep the English translation with the entry
+      const tr = 'Arabic bill – translation: ' + (o.supplierArabic ? '(' + String(o.supplierArabic).trim() + ') ' : '') + String(o.translation).trim();
+      f.remarks = f.remarks ? f.remarks + ' | ' + tr : tr; f._trans = String(o.translation).trim(); }
+    f.qty = ''; f.rate = ''; xSupplierFill(f);
+    toast(o.arabic ? 'Arabic bill read and translated – check the amount, site and category' : 'Bill read – check the amount, site and category');
+  } else toast('Photo saved, but it could not be read: ' + (r.note || 'try a clearer photo'));
+  xForm();
+}
 /* ---------- scanning: bill / receipt -> expense form; cheque -> receipt form or cheque register ---------- */
 const xScanIn = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*,application/pdf', hidden: true });
 document.body.appendChild(xScanIn);
@@ -3588,22 +3637,7 @@ xScanIn.onchange = async () => {
     const num2 = v => xr2(String(v == null ? '' : v).replace(/[^\d.]/g, ''));
     const okDate = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? v : '';
     if (kind === 'bill') {
-      const f = X.f; f.receipts.push({ id: r.id });
-      if (r.data) {
-        if (num2(o.total)) f.amount = num2(o.total).toFixed(2);
-        if (okDate(o.date)) f.date = o.date;
-        if (o.supplier) f.party = String(o.supplier).trim();
-        if (num2(o.vat) > 0) { f.vat = true; if (o.trn) f.trn = String(o.trn).replace(/\D/g, ''); }
-        const lines = (o.lines || []).filter(l => l && (l.desc || l.amount)).map(l => ({ desc: String(l.desc || '').trim(), qty: String(l.qty || '').trim(), unit: String(l.unit || '').trim(), rate: String(l.rate || '').trim(), amount: String(l.amount || '').trim() }));
-        if (lines.length) { f.lines = lines; if (!f.item) f.item = lines.length === 1 ? lines[0].desc : lines[0].desc + ' + ' + (lines.length - 1) + ' more'; }
-        if (o.invoiceNo && !f.desc) f.desc = 'Bill No. ' + o.invoiceNo;
-        if (o.arabic && String(o.translation || '').trim()) {          // Arabic bill: keep the English translation with the entry
-          const tr = 'Arabic bill – translation: ' + (o.supplierArabic ? '(' + String(o.supplierArabic).trim() + ') ' : '') + String(o.translation).trim();
-          f.remarks = f.remarks ? f.remarks + ' | ' + tr : tr; f._trans = String(o.translation).trim(); }
-        f.qty = ''; f.rate = ''; xSupplierFill(f);
-        toast(o.arabic ? 'Arabic bill read and translated – check the amount, site and category' : 'Bill read – check the amount, site and category');
-      } else toast('Photo saved, but it could not be read: ' + (r.note || 'try a clearer photo'));
-      xForm();
+      X.f.receipts.push({ id: r.id }); xBillFill(r);
     } else {
       const amt = num2(o.amount), no = String(o.chequeNo || '').replace(/\D/g, '');
       if (X.view === 'chqf') { const c = X.cf; c.photo = { id: r.id };
@@ -5717,8 +5751,17 @@ $('exp').addEventListener('click', async e => {
     catch (er) { $('x-err').textContent = errText(er); b.disabled = false; b.textContent = 'Open'; }
     return;
   }
-  if (b.id === 'x-user') { if (await ask(`Signed in as ${X.d.user.name} (${X.d.user.role}). Sign out of Expenses on this phone?`, 'Sign out')) {
+  if (b.id === 'x-user') { X.nf = null; xGo('acct'); return; }
+  if ('xsignout' in D) { if (await ask(`Signed in as ${X.d.user.name} (${X.d.user.role}). Sign out of Expenses on this phone?`, 'Sign out')) {
     X.pin = ''; X.d = null; keep('exp.pin', ''); keep('exp.cache', null); xPiForget(); xLogin(); } return; }
+  if ('xntsave' in D && X.nf) { const n = X.nf, err = $('xnt-err'); n.email = String(n.email || '').trim();
+    if (n.email && !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(n.email)) { err.textContent = 'That email address does not look right.'; return; }
+    b.disabled = true; b.textContent = 'Saving…';
+    try { X.d = await server('expSaveNotify', n, X.pin); keep('exp.cache', X.d); X.nf = null; toast(n.email ? 'Email alerts saved' : 'Email alerts turned off'); xAcct(); }
+    catch (er) { err.textContent = errText(er); b.disabled = false; b.textContent = 'Save'; } return; }
+  if ('xnttest' in D) { b.disabled = true; b.textContent = 'Sending…';
+    try { const r = await server('expTestNotify', X.pin); toast('Test email sent to ' + r.sent + ' – check your inbox (and spam)'); }
+    catch (er) { toast(errText(er)); } b.disabled = false; b.textContent = 'Send me a test email'; return; }
   if (D.xnew) return xNew(D.xnew);
   if (D.xconfirm || D.xdecline) {
     const id = D.xconfirm || D.xdecline, ok = !!D.xconfirm, t = X.d.txns.find(x => x.id === id);
@@ -5878,6 +5921,9 @@ $('exp').addEventListener('click', async e => {
   if (D.xnewsite) { X.preRec = { alloc: X.siteCode }; return xNew(D.xnewsite); }
   /* ----- scanning, item lines ----- */
   if (D.xscan) { X.scanKind = D.xscan; xScanIn.click(); return; }
+  if (D.xscanid && X.f) { b.disabled = true; b.textContent = 'Reading the receipt…';
+    try { const r = await server('expScanFile', D.xscanid, 'bill', X.pin); xBillFill(r); }
+    catch (er) { toast('Could not read it: ' + errText(er)); b.disabled = false; b.textContent = 'Fill the form from this receipt'; } return; }
   if ('xluse' in D) { X.f.amount = xr2(X.f.lines.reduce((s, l) => s + xr2(l.amount), 0)).toFixed(2); $('xf-amount').value = X.f.amount; xLive(); xLineSum(); return; }
   if ('xladd' in D) { (X.f.lines = X.f.lines || []).push({ desc: '', qty: '', unit: '', rate: '', amount: '' }); xForm(); return; }
   if (D.xldel != null) { X.f.lines.splice(+D.xldel, 1); xForm(); return; }
@@ -6003,6 +6049,10 @@ $('exp').addEventListener('click', async e => {
       toast('Not finished yet – tap again'); }
     catch (er) { toast(errText(er)); }
     b.disabled = false; b.textContent = 'Make old receipts private'; return; }
+  /* header: back one screen · refresh the data */
+  if ('xbackbtn' in D) { xPhClose(); X.f = null; if (!xBack()) xGo(XPROJ.has(X.view) ? 'sites' : 'home'); $('exp').scrollTop = 0; return; }
+  if ('xrefresh' in D) { if (b.classList.contains('spin')) return; b.classList.add('spin'); XPI.fail = {};
+    try { if (await xLoad()) toast('Up to date'); } finally { b.classList.remove('spin'); } return; }
   /* photo timeline */
   if (D.xpht) { X.phSite = D.xpht; X.phF = { kind: '', month: '' }; X.phSel = null; X.phNote = ''; return xGo('pht'); }
   if (D.xphk != null && 'xphk' in D) { X.phF.kind = D.xphk; xPhList(); return; }
@@ -6224,6 +6274,8 @@ $('exp').addEventListener('input', e => {
   const t = e.target;
   if ('xwknote' in t.dataset && X.siteCode && X.wkMon) { keep(xWkNoteKey(X.siteCode, X.wkMon), t.value); return; }
   if ('xphnote' in t.dataset) { X.phNote = t.value; return; }
+  if (t.dataset.xnt && X.nf) { X.nf[t.dataset.xnt] = t.value; return; }
+  if (t.dataset.xntk && X.nf) { X.nf.alerts[t.dataset.xntk] = t.checked; return; }
   if ('xphm' in t.dataset) { X.phF.month = t.value; xPhList(); return; }
   if (t.dataset.xdx && X.dxf) { const k = t.dataset.xdx, f = X.dxf, prevType = f.type; f[k] = t.value;
     if (k === 'type') { if (!f.name || f.name === prevType) f.name = t.value; const g = xDxGroup(t.value); if (g !== xDxGroup(prevType)) f.owner = g === 'Company' ? 'Al Tarwi Building Contracting' : ''; xDxForm(); }
