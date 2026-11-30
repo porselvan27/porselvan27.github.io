@@ -2033,13 +2033,42 @@ function xAppr(){
     + (list.length ? list.map(t => `<div class="card x-ap"><div class="body">
       <div class="x-ap-top"><div><b>${esc(t.item || t.cat)}</b><small>${esc(t.voucher)} · ${dmy(t.date)} · ${esc(t.alloc)} · ${esc(t.cat)}</small>
         <small>Paid to ${esc(t.party || '–')} · ${esc(t.method)} · by ${esc(t.by)}</small></div><div class="x-ap-amt">AED ${aed(t.amount)}</div></div>
-      ${(t.receipts || []).length ? `<div class="x-rc">${t.receipts.map(p => `<a class="ph" href="${viewUrl(p)}" target="_blank" rel="noopener"><img src="${thumb(p, 300)}" alt="Receipt"></a>`).join('')}</div>`
+      ${(t.receipts || []).length ? `<div class="x-rc">${t.receipts.map(p => xRcLink(p, xRcImg(p, 'Receipt'))).join('')}</div>`
         : `<p class="x-warn" style="margin:0">No receipt${t.noRcpt ? ': ' + esc(t.noRcpt) : ''}</p>`}
       ${t.by === X.d.user.name ? `<div class="x-ap-btns" style="grid-template-columns:auto 1fr;align-items:center"><button class="btn sec" data-xopen="${esc(t.id)}">Details</button><small class="hint">You entered this – waiting for the MD to approve it.</small></div>`
         : `<div class="x-ap-btns"><button class="btn sec" data-xopen="${esc(t.id)}">Details</button>
         <button class="btn danger" data-xrej="${esc(t.id)}">Reject</button><button class="btn ok" data-xok="${esc(t.id)}">Approve</button></div>`}
     </div></div>`).join('') : '<div class="empty">Nothing is waiting for approval.</div>');
 }
+/* ---------- private receipts: receipt / cheque photos are not public on Drive – the app asks the server (with the PIN) ---------- */
+const XPI = { cache: {}, pending: new Set() };
+const XPI_BLANK = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60"><rect width="60" height="60" fill="#e8edf4"/></svg>');
+const xRcImg = (p, alt, style) => !p ? '' : (p.src || !p.id) ? `<img src="${esc(p.src || '')}" alt="${esc(alt || '')}" ${style || ''}>`
+  : `<img data-pid="${esc(p.id)}" src="${XPI.cache[p.id] || XPI_BLANK}" alt="${esc(alt || '')}" ${style || ''}>`;
+const xRcLink = (p, inner) => p && p.id ? `<a class="ph" href="#" data-xpopen="${esc(p.id)}">${inner}</a>` : `<span class="ph">${inner}</span>`;
+function xPiLoad(){
+  const imgs = [...document.querySelectorAll('img[data-pid]')];
+  imgs.forEach(im => { const c = XPI.cache[im.dataset.pid]; if (c && im.src !== c) im.src = c; });
+  const need = [...new Set(imgs.map(im => im.dataset.pid).filter(id => !XPI.cache[id] && !XPI.pending.has(id)))];
+  for (let i = 0; i < need.length; i += 12) { const ids = need.slice(i, i + 12); ids.forEach(id => XPI.pending.add(id));
+    server('expImg', ids, 't', X.pin).then(r => { ids.forEach(id => { XPI.cache[id] = (r || {})[id] || thumb({ id }, 300); }); })
+      .catch(() => { ids.forEach(id => { XPI.cache[id] = thumb({ id }, 300); }); })     // offline / old shared photo: try the Drive link
+      .finally(() => { ids.forEach(id => XPI.pending.delete(id)); xPiLoad(); }); }
+}
+new MutationObserver(() => { clearTimeout(XPI.t); XPI.t = setTimeout(xPiLoad, 60); }).observe(document.body, { childList: true, subtree: true });
+async function xPiOpen(id){
+  toast('Opening…'); let w = null;
+  try { const r = await server('expImg', [id], 'f', X.pin), u = (r || {})[id];
+    if (!u) { toast('You cannot open this file'); return; }
+    if (/^data:application\/pdf/.test(u)) {                       // PDF: open it in a new tab
+      const bin = atob(u.split(',')[1]), arr = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      const url = URL.createObjectURL(new Blob([arr], { type: 'application/pdf' })); w = window.open(url, '_blank', 'noopener');
+      if (!w) { const a = document.createElement('a'); a.href = url; a.download = 'receipt.pdf'; document.body.appendChild(a); a.click(); a.remove(); }
+      return; }
+    X.phShown = [{ src: u, date: '', cap: 'Receipt', kind: 'rc' }]; xPhView(0); }
+  catch (e) { toast(errText(e)); }
+}
+document.addEventListener('click', e => { const a = e.target.closest('[data-xpopen]'); if (!a) return; e.preventDefault(); xPiOpen(a.dataset.xpopen); });
 const xBox = () => X.d.user.box || (X.d.boxes || [])[0] || '';
 function xRow(t){
   if (t.type === 'BILL') return `<button class="x-it${t.status === 'Cancelled' ? ' cx' : ''}" data-xopen="${esc(t.id)}"><span class="ic tr">BL</span>
@@ -2133,7 +2162,10 @@ function xHome(){
     ${(() => { const td = scope.filter(t => t.date === today() && t.status !== 'Cancelled');
       return `<div class="x-sec">Today's entries${td.length ? ' (' + td.length + ')' : ''} <button data-x="list">See all</button></div>
     <div class="x-list">${td.map(xRow).join('') || '<div class="empty">No entries today. Older entries are in See all.</div>'}</div>`; })()}
-    ${xIsAdmin() ? xMonths() : ''}`;
+    ${xIsAdmin() ? xMonths() : ''}
+    ${xIsAdmin() && !load('rc.priv', false) ? `<div class="card" style="margin-top:12px"><div class="body"><b>Make old receipt photos private</b>
+      <p class="hint" style="margin:4px 0 10px">New receipt and cheque photos are private – only people signed in to the app can see them. Older ones still have a public Google Drive link. Tap once to remove those links (it can take a few minutes).</p>
+      <button class="btn" data-xpriv style="width:100%">Make old receipts private</button></div></div>` : ''}`;
 }
 /* ---------- daily cash count ---------- */
 function xCount(){
@@ -2436,7 +2468,7 @@ function xDetail(id){
         ${dd('Approved by', t.apBy)}${dd('Rejected because', t.rejReason)}${dd('Cancelled', t.cancelReason)}</dl>
       ${locked ? '<p class="x-md" style="margin-top:12px">This month is closed – the entry cannot be changed.</p>' : ''}
       ${t.status === 'Rejected' && can ? '<p class="x-warn" style="margin-top:12px">Rejected by the MD. Correct it with Edit and save – it goes back to the MD. Until then this cash is not accounted for.</p>' : ''}
-      ${(t.receipts || []).length ? `<div class="x-sec">Receipts</div><div class="x-rc">${t.receipts.map(p => `<a class="ph" href="${viewUrl(p)}" target="_blank" rel="noopener"><img src="${thumb(p, 400)}" alt="Receipt"></a>`).join('')}</div>
+      ${(t.receipts || []).length ? `<div class="x-sec">Receipts</div><div class="x-rc">${t.receipts.map(p => xRcLink(p, xRcImg(p, 'Receipt'))).join('')}</div>
         ${(() => { const m = String(t.remarks || '').match(/(?:Arabic bill – translation|Translation): (.*)$/);
           return (m ? `<div class="x-next" style="margin-top:10px"><b>English translation</b><p style="margin:6px 0 0;white-space:pre-wrap">${esc(m[1])}</p></div>` : '')
             + ((t.receipts || []).some(p => p && p.id) && (mine || xSeesAll()) && t.status !== 'Cancelled'
@@ -2584,7 +2616,7 @@ function xRc(){
   const f = X.f;
   $('x-rc').innerHTML = f.receipts.map((p, i) => `<div class="ph${p.uploading ? ' up' : ''}">${/^data:application\/pdf/.test(p.src || '')
       ? '<span style="display:grid;place-items:center;width:100%;height:100%;font:800 15px var(--f-display);color:#a93226;background:#fdecea">PDF</span>'
-      : `<img src="${esc(p.src || thumb(p, 300))}" alt="Receipt ${i + 1}">`}<button type="button" data-xdelrc="${i}" aria-label="Remove photo">×</button></div>`).join('')
+      : xRcImg(p, 'Receipt ' + (i + 1))}<button type="button" data-xdelrc="${i}" aria-label="Remove photo">×</button></div>`).join('')
     + `<button type="button" class="add" data-xaddrc>+ Photo / PDF</button>`;
   xLive();
 }
@@ -3250,7 +3282,7 @@ function xChqDetail(id){
       <dl class="x-dl" style="margin-top:14px"><dt>${c.dir === 'Issued' ? 'Pay to' : 'From'}</dt><dd>${esc(c.party || '–')}</dd><dt>Cheque date</dt><dd>${dmy(c.date)}</dd>
         ${c.dBank ? `<dt>Drawn on</dt><dd>${esc(c.dBank)}</dd>` : ''}${c.account ? `<dt>${c.dir === 'Issued' ? 'From account' : 'Deposited to'}</dt><dd>${esc(c.account)}</dd>` : ''}
         ${c.site ? `<dt>Site</dt><dd>${esc(c.site)}</dd>` : ''}${c.voucher ? `<dt>Voucher</dt><dd>${esc(c.voucher)}</dd>` : ''}${c.remarks ? `<dt>Remarks</dt><dd>${esc(c.remarks)}</dd>` : ''}</dl>
-      ${c.photo && c.photo.id ? `<div class="x-rc" style="margin-top:10px"><a class="ph" href="${viewUrl(c.photo)}" target="_blank" rel="noopener"><img src="${thumb(c.photo, 400)}" alt="Cheque photo"></a></div>` : ''}
+      ${c.photo && c.photo.id ? `<div class="x-rc" style="margin-top:10px">${xRcLink(c.photo, xRcImg(c.photo, 'Cheque photo'))}</div>` : ''}
       ${xIsAdmin() && next.length ? `<div class="x-sec">Update status</div>
         <div class="x-two"><div><label for="xq-date">Date</label><input type="date" id="xq-date" value="${today()}"></div>
           <div><label for="xq-acc">Bank account</label><select id="xq-acc"><option value="">${c.account ? esc(c.account) : 'Choose…'}</option>${xBankNames().filter(b => b !== c.account).map(b => opt(b, '')).join('')}</select></div></div>
@@ -3275,7 +3307,7 @@ function xChqForm(dir, id, keep){
         <div><label for="xcf-acc">${c.dir === 'Issued' ? 'Our account' : 'Deposit to (optional)'}</label><select id="xcf-acc" data-xc="account">${opt('', 'Choose…', c.account)}${xBankNames().map(b => opt(b, b, c.account)).join('')}</select></div></div>
       <div><label for="xcf-site">Site (optional)</label><select id="xcf-site" data-xc="site">${opt('', '–', c.site)}${X.d.sites.map(s => opt(s.code, s.code + (s.client ? ' – ' + s.client : ''), c.site)).join('')}</select></div>
       <div><label for="xcf-rem">Remarks</label><input id="xcf-rem" data-xc="remarks" value="${esc(c.remarks || '')}" placeholder="${c.dir === 'Issued' ? 'e.g. Security cheque' : 'e.g. Payment 3 – post-dated'}"></div>
-      ${c.photo && c.photo.id ? `<div class="x-rc"><a class="ph" href="${viewUrl(c.photo)}" target="_blank" rel="noopener"><img src="${thumb(c.photo, 300)}" alt="Cheque photo"></a></div>` : ''}
+      ${c.photo && c.photo.id ? `<div class="x-rc">${xRcLink(c.photo, xRcImg(c.photo, 'Cheque photo'))}</div>` : ''}
       <p class="hint">${c.dir === 'Issued' ? 'Cheques paid for an expense are added automatically when you save the expense with "Cheque". Add here only other cheques (security, deposit).' : 'To record a client payment by cheque, use Client receipt – the cheque is added here automatically. Add here only cheques without a receipt yet.'}</p>
     </div></div>
     <datalist id="x-parties2">${[...new Set(X.d.parties.map(p => p.name).concat(X.d.sites.map(s => s.client).filter(Boolean)))].map(p => `<option value="${esc(p)}">`).join('')}</datalist>
@@ -3617,7 +3649,7 @@ function xChqBatch(){
     </div></div>
     ${cb.rows.map((r, i) => { const dup = r.no && used.has(String(r.no)), twice = r.no && cb.rows.some((x, j) => j !== i && x.no === r.no);
       return `<div class="card x-cbrow"><div class="body">
-        <div class="x-cbtop"><b>#${i + 1}</b>${r.photo && r.photo.id ? `<a href="${viewUrl(r.photo)}" target="_blank" rel="noopener"><img src="${thumb(r.photo, 200)}" alt="Cheque ${i + 1} photo"></a>` : ''}
+        <div class="x-cbtop"><b>#${i + 1}</b>${r.photo && r.photo.id ? `<a href="#" data-xpopen="${esc(r.photo.id)}">${xRcImg(r.photo, 'Cheque ' + (i + 1) + ' photo')}</a>` : ''}
           ${dup ? '<span class="x-st Rejected">Already in register</span>' : twice ? '<span class="x-st Rejected">Same number twice</span>' : ''}<button type="button" class="x-cbdel" data-xcbdel="${i}" aria-label="Remove cheque ${i + 1}">×</button></div>
         <div class="x-two"><input data-xcb="${i}|no" value="${esc(r.no)}" placeholder="Cheque No." inputmode="numeric" aria-label="Cheque number">
           <input data-xcb="${i}|amount" value="${esc(r.amount)}" placeholder="Amount (AED)" inputmode="decimal" aria-label="Amount"></div>
@@ -5944,6 +5976,13 @@ $('exp').addEventListener('click', async e => {
   if (D.xweek) { X.siteCode = D.xweek; X.wkMon = xWkMon(today()); return xGo('weekly'); }
   if (D.xwkmove) { X.wkMon = xAddDays(X.wkMon, +D.xwkmove); if (X.wkMon > xWkMon(today())) X.wkMon = xWkMon(today()); xWeekly(X.siteCode); return; }
   if ('xwkprint' in D) { b.disabled = true; try { await xWkPrint(X.siteCode); } finally { b.disabled = false; } return; }
+  if ('xpriv' in D) { if (!await ask('Remove the public Drive link from all old receipt and cheque photos? They will still show in the app.', 'Make private')) return;
+    b.disabled = true; let tot = 0;
+    try { for (let i = 0; i < 12; i++) { b.textContent = 'Working… ' + (tot ? tot + ' done' : ''); const r = await server('expMakeReceiptsPrivate', X.pin); tot += r.changed;
+        if (!r.left) { keep('rc.priv', true); toast(tot ? tot + ' receipt photos made private' : 'All receipt photos were already private'); xGo('home'); return; } }
+      toast('Not finished yet – tap again'); }
+    catch (er) { toast(errText(er)); }
+    b.disabled = false; b.textContent = 'Make old receipts private'; return; }
   /* photo timeline */
   if (D.xpht) { X.phSite = D.xpht; X.phF = { kind: '', month: '' }; X.phSel = null; X.phNote = ''; return xGo('pht'); }
   if (D.xphk != null && 'xphk' in D) { X.phF.kind = D.xphk; xPhList(); return; }
