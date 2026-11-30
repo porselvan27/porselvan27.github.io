@@ -1,5 +1,7 @@
 // Keeps the app screen on the phone so it opens fast. Reports always come live from the Google Sheet.
-const CACHE = 'dsr-v1';
+// Also receives phone pop-up notifications (OneSignal) – it shares this one service worker.
+try { importScripts('https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js'); } catch (e) {}
+const CACHE = 'dsr-v2';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

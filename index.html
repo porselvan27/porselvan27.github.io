@@ -1987,7 +1987,7 @@ function openExp(){
 const XVIEWS = new Set(['home', 'list', 'appr', 'count', 'adv', 'reimb', 'cost', 'budget', 'veh', 'bank', 'chq', 'docs', 'sites', 'new', 'site', 'supp', 'suppd', 'pnl', 'pnld', 'letters', 'ltrd', 'ltrnew', 'brec', 'srec', 'miss', 'sum', 'paysch', 'weekly', 'mrs', 'mrd', 'vos', 'vod', 'sns', 'snd', 'dxs', 'dxd', 'pht', 'acct']);
 const XPROJ = new Set(['sites', 'site', 'sitef', 'actf', 'paysch', 'weekly', 'mrs', 'mrd', 'mrf', 'vos', 'vod', 'vof', 'sns', 'snd', 'snf', 'pht']);
 function xLoad(){
-  return server('expAll', X.pin).then(d => { X.d = d; keep('exp.cache', d);
+  return server('expAll', X.pin).then(d => { X.d = d; keep('exp.cache', d); xPushReady();
       const v = X.view;
       if (v === 'login' || v === 'loading') xGo(X.goAfter || 'home');
       else if (XVIEWS.has(v)) { const y = $('exp').scrollTop; xGo(v); $('exp').scrollTop = y; }   // refresh in place – same screen, same scroll
@@ -2059,8 +2059,26 @@ function xAcct(){
       ${XNT.filter(([k]) => k !== 'appr' || boss).map(([k, l]) => `<label class="x-tog"><input type="checkbox" data-xntk="${k}" ${n.alerts[k] !== false ? 'checked' : ''}> ${esc(l)}</label>`).join('')}
       <p class="x-err" id="xnt-err"></p>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-xntsave style="flex:1">Save</button>${cur.email ? '<button class="btn sec" data-xnttest style="flex:1">Send me a test email</button>' : ''}</div>
-      <p class="hint">Phone pop-up notifications are coming next.</p></div></div>
+    </div></div>
+    <div class="card" style="margin-top:10px"><h2>PHONE POP-UPS</h2><div class="body" id="x-pushbox">${xPushBox()}</div></div>
     <button class="btn sec" data-xsignout style="width:100%;margin-top:14px;color:var(--danger)">Sign out of Expenses on this phone</button>`;
+}
+/* ---------- phone pop-ups (OneSignal, only in the phone app from porselvan27.github.io): this phone is linked to the person signed in ---------- */
+const xPushId = name => 'u_' + String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+const xIsIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent);
+const xStandalone = () => window.navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+function xPushReady(){ try { if (window.XPUSH && X.d && X.d.user && X.pin) window.XPUSH.login(xPushId(X.d.user.name)); } catch (e) {} if (X.view === 'acct' && $('x-pushbox')) $('x-pushbox').innerHTML = xPushBox(); }
+function xPushBox(){
+  if (!window.XPUSH_APP) return '<p class="hint" style="margin:0">Pop-ups work in the phone app (open <b>porselvan27.github.io</b> and add it to the Home Screen). Email alerts work everywhere.</p>';
+  if (xIsIOS() && !xStandalone()) return '<p class="hint" style="margin:0">On iPhone, pop-ups only work when the app is opened from the Home Screen icon: in Safari tap <b>Share → Add to Home Screen</b>, then open <b>Al Tarwi</b> from that icon and come back here.</p>';
+  const perm = typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
+  if (perm === 'unsupported') return '<p class="hint" style="margin:0">This phone or browser cannot show pop-ups. Use email alerts.</p>';
+  if (perm === 'denied') return '<p class="hint" style="margin:0">Pop-ups are blocked for this app in the phone settings. Allow notifications for Al Tarwi in Settings, then reopen the app.</p>';
+  if (!window.XPUSH) return '<p class="hint" style="margin:0">Getting ready… (needs internet)</p>';
+  const on = perm === 'granted' && window.XPUSH.User && window.XPUSH.User.PushSubscription && window.XPUSH.User.PushSubscription.optedIn;
+  return on ? `<p style="margin:0 0 8px"><b style="color:var(--ok)">✓ Pop-ups are on for this phone.</b></p><p class="hint" style="margin:0 0 10px">You get the same alerts as above (the ticks choose which). They go to ${esc(X.d.user.name)} on this phone.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-xpushtest style="flex:1">Send me a test pop-up</button><button class="btn sec" data-xpushoff style="flex:1">Turn off on this phone</button></div>`
+    : `<p class="hint" style="margin:0 0 10px">Get a pop-up on this phone, like WhatsApp, when something needs you. The phone will ask once – tap <b>Allow</b>.</p><button class="btn" data-xpushon style="width:100%">Turn on pop-ups</button>`;
 }
 /* ---------- private receipts: receipt / cheque photos are not public on Drive – the app asks the server (with the PIN) ---------- */
 /* small pictures already seen are kept on this phone (only pictures this person was allowed to see) so they show at once, also offline */
@@ -5753,7 +5771,19 @@ $('exp').addEventListener('click', async e => {
   }
   if (b.id === 'x-user') { X.nf = null; xGo('acct'); return; }
   if ('xsignout' in D) { if (await ask(`Signed in as ${X.d.user.name} (${X.d.user.role}). Sign out of Expenses on this phone?`, 'Sign out')) {
+    try { if (window.XPUSH) window.XPUSH.logout(); } catch (e) {}                       // this phone stops getting that person's pop-ups
     X.pin = ''; X.d = null; keep('exp.pin', ''); keep('exp.cache', null); xPiForget(); xLogin(); } return; }
+  if ('xpushon' in D) { if (!window.XPUSH) { toast('Not ready yet – check the internet and try again'); return; }
+    b.disabled = true; b.textContent = 'Asking the phone…';
+    try { await window.XPUSH.Notifications.requestPermission(); await window.XPUSH.User.PushSubscription.optIn(); window.XPUSH.login(xPushId(X.d.user.name));
+      toast(Notification.permission === 'granted' ? 'Pop-ups turned on' : 'Pop-ups not allowed'); }
+    catch (er) { toast('Could not turn on pop-ups: ' + errText(er)); }
+    setTimeout(() => { if ($('x-pushbox')) $('x-pushbox').innerHTML = xPushBox(); }, 800); return; }
+  if ('xpushtest' in D) { b.disabled = true; b.textContent = 'Sending…';
+    try { await server('expTestPush', X.pin); toast('Test pop-up sent – it should arrive in a few seconds'); } catch (er) { toast(errText(er)); }
+    b.disabled = false; b.textContent = 'Send me a test pop-up'; return; }
+  if ('xpushoff' in D) { try { await window.XPUSH.User.PushSubscription.optOut(); toast('Pop-ups turned off on this phone'); } catch (er) { toast(errText(er)); }
+    if ($('x-pushbox')) $('x-pushbox').innerHTML = xPushBox(); return; }
   if ('xntsave' in D && X.nf) { const n = X.nf, err = $('xnt-err'); n.email = String(n.email || '').trim();
     if (n.email && !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(n.email)) { err.textContent = 'That email address does not look right.'; return; }
     b.disabled = true; b.textContent = 'Saving…';
@@ -6563,6 +6593,8 @@ if (ONLINE){
     .observe(toastEl, { childList: true, characterData: true, subtree: true });
 })();
 </script>
-<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');</script>
+<script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
+<script>window.XPUSH_APP='4f20169d-1365-467f-9a03-de44ccb38633';window.OneSignalDeferred=window.OneSignalDeferred||[];
+OneSignalDeferred.push(async function(OneSignal){try{await OneSignal.init({appId:'4f20169d-1365-467f-9a03-de44ccb38633',serviceWorkerPath:'sw.js',serviceWorkerParam:{scope:'/'},notifyButton:{enable:false},promptOptions:{autoPrompt:false}});window.XPUSH=OneSignal;if(window.xPushReady)xPushReady();}catch(e){console.log('push',e);}});</script><script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');</script>
 </body>
 </html>
