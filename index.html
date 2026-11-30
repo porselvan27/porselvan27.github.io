@@ -1991,7 +1991,7 @@ function xLoad(){
       X.goAfter = ''; })
     .catch(e => { const m = errText(e);
       if (/Too many wrong PINs/i.test(m)) toast(m);                 // sign-in paused for everyone: keep this phone signed in, show last data
-      else if (/PIN/i.test(m)) { X.pin = ''; keep('exp.pin', ''); X.d = null; keep('exp.cache', null); xLogin(m); }
+      else if (/PIN/i.test(m)) { X.pin = ''; keep('exp.pin', ''); X.d = null; keep('exp.cache', null); xPiForget(); xLogin(m); }
       else if (!X.d) xMain().innerHTML = `<div class="empty">Could not load expenses. ${esc(m)}<br><br><button class="btn" data-xretry>Try again</button></div>`;
       else toast('Offline – showing last data'); });
 }
@@ -2041,20 +2041,33 @@ function xAppr(){
     </div></div>`).join('') : '<div class="empty">Nothing is waiting for approval.</div>');
 }
 /* ---------- private receipts: receipt / cheque photos are not public on Drive – the app asks the server (with the PIN) ---------- */
-const XPI = { cache: {}, pending: new Set() };
-const XPI_BLANK = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60"><rect width="60" height="60" fill="#e8edf4"/></svg>');
+/* small pictures already seen are kept on this phone (only pictures this person was allowed to see) so they show at once, also offline */
+const XPI_KEY = 'rc.thumbs', XPI_MAX = 120;
+const XPI = { cache: (() => { try { return JSON.parse(localStorage.getItem(XPI_KEY) || '{}') || {}; } catch (e) { return {}; } })(), pending: new Set(), fail: {}, none: new Set() };
+const xPiSvg = (t, bg, fg) => 'data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><rect width="120" height="120" rx="8" fill="${bg}"/><text x="60" y="66" text-anchor="middle" font-family="Arial" font-size="13" fill="${fg}">${t}</text></svg>`);
+const XPI_LOADING = xPiSvg('Loading…', '#e8edf4', '#6b7a90'), XPI_RETRY = xPiSvg('Tap to retry', '#fdecea', '#a93226'), XPI_NONE = xPiSvg('Not available', '#eef1f5', '#8a94a6');
+function xPiKeep(id, u){
+  XPI.cache[id] = u;
+  try { const keys = Object.keys(XPI.cache); keys.slice(0, Math.max(0, keys.length - XPI_MAX)).forEach(k => delete XPI.cache[k]);
+    localStorage.setItem(XPI_KEY, JSON.stringify(XPI.cache)); } catch (e) { try { localStorage.removeItem(XPI_KEY); } catch (e2) {} }
+}
+const xPiSrc = id => XPI.cache[id] || (XPI.none.has(id) ? XPI_NONE : XPI.fail[id] ? XPI_RETRY : XPI_LOADING);
 const xRcImg = (p, alt, style) => !p ? '' : (p.src || !p.id) ? `<img src="${esc(p.src || '')}" alt="${esc(alt || '')}" ${style || ''}>`
-  : `<img data-pid="${esc(p.id)}" src="${XPI.cache[p.id] || XPI_BLANK}" alt="${esc(alt || '')}" ${style || ''}>`;
+  : `<img data-pid="${esc(p.id)}" src="${xPiSrc(p.id)}" alt="${esc(alt || '')}" ${style || ''}>`;
 const xRcLink = (p, inner) => p && p.id ? `<a class="ph" href="#" data-xpopen="${esc(p.id)}">${inner}</a>` : `<span class="ph">${inner}</span>`;
 function xPiLoad(){
   const imgs = [...document.querySelectorAll('img[data-pid]')];
-  imgs.forEach(im => { const c = XPI.cache[im.dataset.pid]; if (c && im.src !== c) im.src = c; });
-  const need = [...new Set(imgs.map(im => im.dataset.pid).filter(id => !XPI.cache[id] && !XPI.pending.has(id)))];
+  imgs.forEach(im => { const s = xPiSrc(im.dataset.pid); if (im.src !== s) im.src = s; });
+  // ask again for pictures that failed more than 15 s ago (connection back)
+  const need = [...new Set(imgs.map(im => im.dataset.pid).filter(id => !XPI.cache[id] && !XPI.none.has(id) && !XPI.pending.has(id) && !(XPI.fail[id] && Date.now() - XPI.fail[id] < 15000)))];
+  if (!need.length || !X.pin) return;
   for (let i = 0; i < need.length; i += 12) { const ids = need.slice(i, i + 12); ids.forEach(id => XPI.pending.add(id));
-    server('expImg', ids, 't', X.pin).then(r => { ids.forEach(id => { XPI.cache[id] = (r || {})[id] || thumb({ id }, 300); }); })
-      .catch(() => { ids.forEach(id => { XPI.cache[id] = thumb({ id }, 300); }); })     // offline / old shared photo: try the Drive link
+    server('expImg', ids, 't', X.pin)
+      .then(r => { ids.forEach(id => { const u = (r || {})[id]; if (u) { xPiKeep(id, u); delete XPI.fail[id]; } else XPI.none.add(id); }); })    // none = not allowed / file gone
+      .catch(() => { ids.forEach(id => { XPI.fail[id] = Date.now(); }); setTimeout(xPiLoad, 16000); })                                     // offline: try again later
       .finally(() => { ids.forEach(id => XPI.pending.delete(id)); xPiLoad(); }); }
 }
+window.addEventListener('online', () => { XPI.fail = {}; xPiLoad(); });
 new MutationObserver(() => { clearTimeout(XPI.t); XPI.t = setTimeout(xPiLoad, 60); }).observe(document.body, { childList: true, subtree: true });
 async function xPiOpen(id){
   toast('Opening…'); let w = null;
@@ -2068,7 +2081,10 @@ async function xPiOpen(id){
     X.phShown = [{ src: u, date: '', cap: 'Receipt', kind: 'rc' }]; xPhView(0); }
   catch (e) { toast(errText(e)); }
 }
-document.addEventListener('click', e => { const a = e.target.closest('[data-xpopen]'); if (!a) return; e.preventDefault(); xPiOpen(a.dataset.xpopen); });
+document.addEventListener('click', e => { const a = e.target.closest('[data-xpopen]'); if (!a) return; e.preventDefault(); const id = a.dataset.xpopen;
+  if (!XPI.cache[id] && XPI.fail[id]) { delete XPI.fail[id]; toast('Trying again…'); xPiLoad(); return; }      // picture did not load: try again, not open
+  xPiOpen(id); });
+function xPiForget(){ XPI.cache = {}; XPI.fail = {}; XPI.none = new Set(); try { localStorage.removeItem(XPI_KEY); } catch (e) {} }
 const xBox = () => X.d.user.box || (X.d.boxes || [])[0] || '';
 function xRow(t){
   if (t.type === 'BILL') return `<button class="x-it${t.status === 'Cancelled' ? ' cx' : ''}" data-xopen="${esc(t.id)}"><span class="ic tr">BL</span>
@@ -5698,7 +5714,7 @@ $('exp').addEventListener('click', async e => {
     return;
   }
   if (b.id === 'x-user') { if (await ask(`Signed in as ${X.d.user.name} (${X.d.user.role}). Sign out of Expenses on this phone?`, 'Sign out')) {
-    X.pin = ''; X.d = null; keep('exp.pin', ''); keep('exp.cache', null); xLogin(); } return; }
+    X.pin = ''; X.d = null; keep('exp.pin', ''); keep('exp.cache', null); xPiForget(); xLogin(); } return; }
   if (D.xnew) return xNew(D.xnew);
   if (D.xconfirm || D.xdecline) {
     const id = D.xconfirm || D.xdecline, ok = !!D.xconfirm, t = X.d.txns.find(x => x.id === id);
