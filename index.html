@@ -1959,7 +1959,7 @@ const xMain = () => $('x-main');
 /* screen history inside Expenses / Projects (pages only; a detail or form screen goes back to the page it was opened from) */
 function xPush(v){
   if (X.restoring || !XVIEWS.has(v)) return;
-  const top = X.stack[X.stack.length - 1], e = { v, code: X.siteCode, supp: X.suppName, pnl: X.pnlSite, ltr: X.ltrId, mr: X.mrId, vo: X.voId, vs: X.voSite, sn: X.snId, ss: X.snSite };
+  const top = X.stack[X.stack.length - 1], e = { v, code: X.siteCode, supp: X.suppName, pnl: X.pnlSite, ltr: X.ltrId, mr: X.mrId, vo: X.voId, vs: X.voSite, sn: X.snId, ss: X.snSite, dx: X.dxId };
   if (top && top.v === v && (v !== 'site' || top.code === X.siteCode)) X.stack[X.stack.length - 1] = e; else X.stack.push(e);
   if (X.stack.length > 40) X.stack.shift();
 }
@@ -1968,7 +1968,7 @@ function xBack(){
   if (top && top.v === cur && (cur !== 'site' || top.code === X.siteCode)) { st.pop(); top = st[st.length - 1]; }
   if (!top) return false;
   X.f = null; X.df = null; X.actf = null;
-  Object.assign(X, { siteCode: top.code, suppName: top.supp, pnlSite: top.pnl, ltrId: top.ltr, mrId: top.mr, voId: top.vo, voSite: top.vs, snId: top.sn, snSite: top.ss }); X.mf = null; X.mrAct = null; X.vf = null; X.voAct = null; X.snf = null; X.snAct = null;
+  Object.assign(X, { siteCode: top.code, suppName: top.supp, pnlSite: top.pnl, ltrId: top.ltr, mrId: top.mr, voId: top.vo, voSite: top.vs, snId: top.sn, snSite: top.ss, dxId: top.dx }); X.dxf = null; X.dxAct = null; X.mf = null; X.mrAct = null; X.vf = null; X.voAct = null; X.snf = null; X.snAct = null;
   X.restoring = true; try { xGo(top.v); } finally { X.restoring = false; }
   return true;
 }
@@ -1981,7 +1981,7 @@ function openExp(){
   xLoad();
 }
 /* screens xGo can draw by itself (lists and pages). Forms and detail screens are left alone when fresh data arrives. */
-const XVIEWS = new Set(['home', 'list', 'appr', 'count', 'adv', 'reimb', 'cost', 'budget', 'veh', 'bank', 'chq', 'docs', 'sites', 'new', 'site', 'supp', 'suppd', 'pnl', 'pnld', 'letters', 'ltrd', 'ltrnew', 'brec', 'srec', 'miss', 'sum', 'paysch', 'weekly', 'mrs', 'mrd', 'vos', 'vod', 'sns', 'snd']);
+const XVIEWS = new Set(['home', 'list', 'appr', 'count', 'adv', 'reimb', 'cost', 'budget', 'veh', 'bank', 'chq', 'docs', 'sites', 'new', 'site', 'supp', 'suppd', 'pnl', 'pnld', 'letters', 'ltrd', 'ltrnew', 'brec', 'srec', 'miss', 'sum', 'paysch', 'weekly', 'mrs', 'mrd', 'vos', 'vod', 'sns', 'snd', 'dxs', 'dxd']);
 const XPROJ = new Set(['sites', 'site', 'sitef', 'actf', 'paysch', 'weekly', 'mrs', 'mrd', 'mrf', 'vos', 'vod', 'vof', 'sns', 'snd', 'snf']);
 function xLoad(){
   return server('expAll', X.pin).then(d => { X.d = d; keep('exp.cache', d);
@@ -2019,7 +2019,7 @@ function xGo(v){
   else if (v === 'count') xCount(); else if (v === 'adv') xAdv(); else if (v === 'reimb') xReimb();
   else if (v === 'cost') xCost(); else if (v === 'budget') xBudget(); else if (v === 'veh') xVeh();
   else if (v === 'bank') { if (was !== 'bank' && was !== 'detail' && was !== 'chqd') X.bankSel = ''; xBank(); } else if (v === 'chq') xChq();
-  else if (v === 'docs') xDocs(); else if (v === 'sites') xSites(); else if (v === 'new') xNewMenu(); else if (v === 'site') xSitePage(X.siteCode); else if (v === 'paysch') xPaySch(X.siteCode); else if (v === 'weekly') xWeekly(X.siteCode); else if (v === 'mrs') xMrList(); else if (v === 'mrd') xMrDetail(X.mrId); else if (v === 'vos') xVoList(); else if (v === 'vod') xVoDetail(X.voId); else if (v === 'sns') xSnList(); else if (v === 'snd') xSnDetail(X.snId);
+  else if (v === 'docs') xDocs(); else if (v === 'sites') xSites(); else if (v === 'new') xNewMenu(); else if (v === 'site') xSitePage(X.siteCode); else if (v === 'paysch') xPaySch(X.siteCode); else if (v === 'weekly') xWeekly(X.siteCode); else if (v === 'mrs') xMrList(); else if (v === 'mrd') xMrDetail(X.mrId); else if (v === 'vos') xVoList(); else if (v === 'vod') xVoDetail(X.voId); else if (v === 'sns') xSnList(); else if (v === 'snd') xSnDetail(X.snId); else if (v === 'dxs') xDxList(); else if (v === 'dxd') xDxDetail(X.dxId);
   else if (v === 'supp') xSupp(); else if (v === 'suppd') xSuppDetail(X.suppName); else if (v === 'pnl') xPnl(); else if (v === 'pnld') xPnlSite(X.pnlSite);
   else if (v === 'letters') xLetters(); else if (v === 'ltrd') xLtrDetail(X.ltrId); else if (v === 'ltrnew') xLtrMenu(); else if (v === 'brec') xBankRec(); else if (v === 'srec') xSuppRec();
   else if (v === 'miss') xMiss(); else if (v === 'sum') { if (was !== 'sum') { X.sum = {}; X.sumDate = today(); } xSum(); }
@@ -2102,7 +2102,9 @@ function xHome(){
       return (xSeesAll() ? sec('Sites & clients', [
           tile('data-x="docs"', '--i-file', 'Invoices & certificates', unpaid.length ? unpaid.length + ' unpaid · AED ' + aed(unpaid.reduce((s, x) => s + x.total - xDocPaid(x), 0)) : 'All paid'),
           xIsAdmin() ? tile('data-xnew="CLIENT RECEIPT"', '--i-wallet', 'Client paid us', 'Record a payment · prints receipt voucher') : '',
-          (() => { const T = xVoTot(''); return tile('data-xvos=""', '--i-grid', 'Variations', T.n ? 'Approved AED ' + aed(T.ap) + (T.nPend ? ' · ' + T.nPend + ' waiting' : '') : 'Extra / omitted work per project'); })()]) : '')
+          (() => { const T = xVoTot(''); return tile('data-xvos=""', '--i-grid', 'Variations', T.n ? 'Approved AED ' + aed(T.ap) + (T.nPend ? ' · ' + T.nPend + ' waiting' : '') : 'Extra / omitted work per project'); })(),
+          (() => { const A = xDxs().filter(x => x.status === 'Active'), ex = A.filter(x => xDxLeft(x) < 0).length, so = A.filter(x => xDxLeft(x) >= 0 && xDxLeft(x) <= x.remind).length;
+            return tile('data-xdxs', '--i-check', 'Documents & expiry', A.length ? [ex ? ex + ' expired' : '', so ? so + ' to renew' : '', !ex && !so ? A.length + ' all valid' : ''].filter(Boolean).join(' · ') : 'Licences, insurance, visas, Mulkiya'); })()]) : '')
         + (xSeesAll() ? sec('Bank & cheques', [
           tile('data-x="bank"', '--i-grid', 'Bank', bb.length ? 'AED ' + aed(bb.reduce((s, b) => s + b.bal, 0)) + ' in ' + bb.length + ' account' + (bb.length > 1 ? 's' : '') : 'Add your bank account first'),
           tile('data-x="chq"', '--i-file', 'Cheques', pch.length ? pch.length + ' not cleared' + (pch.filter(xChqDue).length ? ' · ' + pch.filter(xChqDue).length + ' due soon' : '') : 'Nothing waiting'),
@@ -2709,6 +2711,9 @@ function xAlerts(){
   }
   const mrAp = xCanApprove() ? xMrs().filter(m => m.status === 'Requested') : [], mrLate = xMrs().filter(m => xMrLate(m) && (xSeesAll() || m.by === me));
   if (mrAp.length) a.push({ mrs: 'appr', lvl: mrAp.some(m => xAge(m.date) >= 2) ? 'bad' : '', t: `${mrAp.length} material request${mrAp.length > 1 ? 's' : ''} to approve`, s: mrAp.slice(0, 3).map(m => m.site + ' ' + xMrSum(m).slice(0, 40)).join(' · ') });
+  if (xSeesAll()) { const A = xDxs().filter(x => x.status === 'Active'), ex = A.filter(x => xDxLeft(x) < 0), so = A.filter(x => xDxLeft(x) >= 0 && xDxLeft(x) <= x.remind);
+    if (ex.length) a.push({ dxs: 1, lvl: 'bad', t: `${ex.length} document${ex.length > 1 ? 's' : ''} expired`, s: ex.slice(0, 3).map(x => x.name + (x.owner ? ' – ' + x.owner : '') + ' (' + dmy(x.expiry) + ')').join(' · ') });
+    if (so.length) a.push({ dxs: 1, lvl: so.some(x => xDxLeft(x) <= 7) ? 'bad' : '', t: `${so.length} document${so.length > 1 ? 's' : ''} to renew soon`, s: so.slice(0, 3).map(x => x.name + (x.owner ? ' – ' + x.owner : '') + ' ' + xDxWhen(x)).join(' · ') }); }
   const snLate = xSns().filter(s => xSnLate(s) && (xSeesAll() || s.by === me)), snChk = xSnBoss() ? xSns().filter(s => s.status === 'Fixed') : [];
   if (snLate.length) a.push({ sns: '', lvl: snLate.some(s => s.prio === 'High') ? 'bad' : '', t: `${snLate.length} snag${snLate.length > 1 ? 's' : ''} past the fix-by date`, s: snLate.slice(0, 3).map(s => s.site + ' ' + s.desc.slice(0, 30)).join(' · ') });
   if (snChk.length) a.push({ sns: '', t: `${snChk.length} snag${snChk.length > 1 ? 's' : ''} fixed – check and close`, s: [...new Set(snChk.map(s => s.site))].join(', ') });
@@ -2738,7 +2743,7 @@ function xMyDay(){
   </div></div>`;
 }
 const xAlertsHtml = () => { const a = xAlerts(); return a.length ? `<div class="x-sec">Reminders</div><div class="x-al">${a.map(x =>
-  `<button class="${x.lvl || ''}" ${x.sns != null ? `data-xsns="${esc(x.sns)}"` : x.mrs ? `data-xmrs="${x.mrs}"` : x.go ? `data-x="${x.go}"` : `data-xfs="${esc(x.fs)}"`}><b>${esc(x.t)}</b><small>${esc(x.s)}</small></button>`).join('')}</div>` : ''; };
+  `<button class="${x.lvl || ''}" ${x.dxs ? 'data-xdxs' : x.sns != null ? `data-xsns="${esc(x.sns)}"` : x.mrs ? `data-xmrs="${x.mrs}"` : x.go ? `data-x="${x.go}"` : `data-xfs="${esc(x.fs)}"`}><b>${esc(x.t)}</b><small>${esc(x.s)}</small></button>`).join('')}</div>` : ''; };
 function xMiss(){
   const list = xMissing(), me = X.d.user.name;
   xMain().innerHTML = `<div class="x-tot"><span>${list.length} without receipt photo</span><span style="color:var(--danger)">AED ${aed(xSumAmt(list))}</span></div>
@@ -4311,6 +4316,103 @@ async function xSnPrint(code){
     <div class="lh-sig" style="grid-template-columns:1fr 1fr 1fr"><div>Contractor<small>Al Tarwi Building Contracting</small></div><div>Consultant<small>${esc(s.consultant || '')}</small></div><div>Client<small>${esc(s.client || '')}</small></div></div>`;
   lhPrint('SNAG LIST', [['Project', esc(code)], ['Date', dmy(today())], ['Showing', F === 'all' ? 'All' : F === 'open' ? 'Open' : F === 'fixed' ? 'Fixed' : 'Closed']], body);
 }
+/* ---------- Document expiry: licences, insurance, visas, vehicle registration, permits, guarantees ---------- */
+const XDX_TYPES = { Company: ['Trade licence', 'Chamber of commerce', 'Municipality classification', 'Civil defence certificate', 'Office tenancy (Ejari)', 'Workmen compensation insurance', 'Third party insurance'],
+  Staff: ['Visa / residence', 'Emirates ID', 'Labour card / work permit', 'Passport', 'Driving licence', 'Medical insurance'],
+  Vehicle: ['Vehicle registration (Mulkiya)', 'Vehicle insurance', 'Equipment certificate'],
+  Project: ['Building permit', 'Contractor all risk (CAR) insurance', 'Performance bank guarantee', 'Advance payment guarantee', 'Road / excavation permit', 'Electricity / water connection'],
+  Other: ['Other'] };
+const xDxGroup = type => Object.keys(XDX_TYPES).find(g => XDX_TYPES[g].includes(type)) || 'Other';
+const xDxs = () => X.d.expiries || [];
+const xDx = id => xDxs().find(x => x.id === id);
+const xDxLeft = x => xDaysBetween(today(), x.expiry);
+const xDxState = x => { if (x.status !== 'Active') return x.status; const l = xDxLeft(x); return l < 0 ? 'Expired' : l <= x.remind ? 'Renew soon' : 'Valid'; };
+const xDxWhen = x => { const l = xDxLeft(x); return l < 0 ? 'expired ' + (-l) + ' day' + (l === -1 ? '' : 's') + ' ago' : l === 0 ? 'expires today' : 'in ' + l + ' day' + (l === 1 ? '' : 's'); };
+const xDxCol = x => { const s = xDxState(x); return s === 'Expired' ? 'var(--danger)' : s === 'Renew soon' ? 'var(--warn,#b7791f)' : s === 'Valid' ? 'var(--ok)' : 'var(--mut,#8a94a6)'; };
+function xDxRow(x){
+  return `<button class="x-it${x.status === 'Cancelled' ? ' cx' : ''}" data-xdxo="${esc(x.id)}"><span class="ic" style="background:${xDxCol(x)};color:#fff">${esc(xDxGroup(x.type).slice(0, 2).toUpperCase())}</span>
+    <span class="t"><b>${esc(x.name)}${x.owner ? ' · ' + esc(x.owner) : ''}</b><small>${esc(x.type)}${x.num ? ' · No. ' + esc(x.num) : ''}</small></span>
+    <span class="a" style="text-align:right;color:${xDxCol(x)}">${dmy(x.expiry)}<br><small>${x.status === 'Active' ? xDxWhen(x) : esc(x.status)}</small></span></button>`;
+}
+function xDxList(){
+  X.view = 'dxs'; const G = X.dxGroup || '', q = (X.dxQ || '').toLowerCase();
+  const act = xDxs().filter(x => x.status === 'Active' && (!G || xDxGroup(x.type) === G) && (!q || [x.name, x.owner, x.num, x.type].join(' ').toLowerCase().includes(q)));
+  const exp = act.filter(x => xDxLeft(x) < 0), soon = act.filter(x => xDxLeft(x) >= 0 && xDxLeft(x) <= x.remind), later = act.filter(x => xDxLeft(x) > x.remind);
+  const old = xDxs().filter(x => x.status !== 'Active' && (!G || xDxGroup(x.type) === G) && (!q || [x.name, x.owner, x.num].join(' ').toLowerCase().includes(q)));
+  const sec = (t, L) => L.length ? `<div class="x-day">${t} · ${L.length}</div><div class="x-list">${L.map(xDxRow).join('')}</div>` : '';
+  xMain().innerHTML = `${xCanBill() ? `<div class="x-big"><button class="in" data-xdxnew>+ Add document<small>Licence, insurance, visa, Mulkiya, permit…</small></button>${act.length ? `<button class="out" data-xdxprint>Print / share list<small>What expires next</small></button>` : ''}</div>` : ''}
+    <div class="x-stats" style="margin-top:10px"><div><b style="color:${exp.length ? 'var(--danger)' : ''}">${exp.length}</b><small>Expired</small></div><div><b style="color:${soon.length ? 'var(--warn,#b7791f)' : ''}">${soon.length}</b><small>Renew soon</small></div><div><b>${later.length}</b><small>Valid</small></div></div>
+    <div style="display:flex;gap:6px;margin:10px 0;flex-wrap:wrap">${['', ...Object.keys(XDX_TYPES)].map(g => `<button class="btn ${G === g ? '' : 'sec'}" data-xdxg="${g}" style="flex:1;padding:8px 4px;font-size:13px">${g || 'All'}</button>`).join('')}</div>
+    ${exp.length + soon.length ? `<button class="btn sec" data-xdxwa style="width:100%;margin-bottom:10px">Send the renewal list on WhatsApp</button>` : ''}
+    <input data-xdxq value="${esc(X.dxQ || '')}" placeholder="Search name, number, person, vehicle…" aria-label="Search documents" style="margin-bottom:10px">
+    ${sec('Expired', exp)}${sec('Renew soon', soon)}${sec('Valid', later)}
+    ${!act.length ? `<div class="empty">${xDxs().length ? 'Nothing here.' : 'No documents yet. Add the trade licence, insurances, visas and vehicle registrations – the app reminds you before they expire.'}</div>` : ''}
+    ${old.length ? `<details class="x-fold" style="margin-top:10px"><summary>Renewed / no longer needed<span>${old.length}</span></summary><div class="x-list">${old.map(xDxRow).join('')}</div></details>` : ''}`;
+}
+function xDxForm(){
+  X.view = 'dxf'; const f = X.dxf, o = (v, l, cur) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(l)}</option>`;
+  const grp = xDxGroup(f.type), owners = grp === 'Staff' ? X.d.staff || [] : grp === 'Vehicle' ? X.d.vehicles || [] : grp === 'Project' ? X.d.sites.map(s => s.code + ' – ' + (s.client || '')) : ['Al Tarwi Building Contracting'];
+  const ownLbl = { Company: 'Company', Staff: 'Staff member', Vehicle: 'Vehicle / equipment', Project: 'Project' }[grp] || 'For';
+  xMain().innerHTML = `<div class="x-form"><div class="card"><h2>${f.id ? 'EDIT DOCUMENT' : 'NEW DOCUMENT'}</h2><div class="body">
+    <label for="xdx-type">Type</label><select id="xdx-type" data-xdx="type">${Object.keys(XDX_TYPES).map(g => `<optgroup label="${g}">${XDX_TYPES[g].map(t => o(t, t, f.type)).join('')}</optgroup>`).join('')}</select>
+    <label for="xdx-name">Document name</label><input id="xdx-name" data-xdx="name" value="${esc(f.name)}" placeholder="e.g. Trade licence, Visa – Ravi Kumar">
+    <label for="xdx-owner">${ownLbl}</label><input id="xdx-owner" data-xdx="owner" list="xdx-owners" value="${esc(f.owner)}"><datalist id="xdx-owners">${owners.map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+    <label for="xdx-num">Number</label><input id="xdx-num" data-xdx="num" value="${esc(f.num)}" placeholder="Licence / policy / plate / document no.">
+    <div class="x-two"><div><label for="xdx-issue">Issue date</label><input id="xdx-issue" type="date" data-xdx="issue" value="${esc(f.issue)}"></div>
+      <div><label for="xdx-expiry">Expiry date</label><input id="xdx-expiry" type="date" data-xdx="expiry" value="${esc(f.expiry)}"></div></div>
+    <label for="xdx-remind">Remind me (days before)</label><select id="xdx-remind" data-xdx="remind">${[7, 15, 30, 45, 60, 90].map(n => o(String(n), n + ' days', String(f.remind))).join('')}</select>
+    <label for="xdx-where">Where the original / scan is kept (optional)</label><input id="xdx-where" data-xdxd="where" value="${esc(f.data.where || '')}" placeholder="e.g. Office file 3, Google Drive › Licences">
+    <label for="xdx-notes">Notes (optional)</label><textarea id="xdx-notes" data-xdxd="notes" rows="2" placeholder="Renewal steps, who to call, fees…">${esc(f.data.notes || '')}</textarea>
+    <p class="hint">Scans of passports and IDs are not stored in the app – keep them in a private folder and write where above.</p>
+    <p class="x-err" id="xdx-err"></p></div></div></div>
+    <div class="x-save"><div><button class="btn sec" data-xdxback>Cancel</button><button class="btn" data-xdxsave>${f.id ? 'Save changes' : 'Save'}</button></div></div>`;
+}
+function xDxDetail(id){
+  const x = xDx(id); if (!x) { xGo('dxs'); return; }
+  X.view = 'dxd'; X.dxId = id; const D = x.data || {}, A = X.dxAct && X.dxAct.id === id ? X.dxAct : null, can = xCanBill();
+  const prev = D.renewedFrom ? xDx(D.renewedFrom) : null, next = D.renewedTo ? xDx(D.renewedTo) : null, tl = (D.hist || []).slice().reverse();
+  xMain().innerHTML = `<div class="card"><div class="body">
+      <div class="hint">${esc(x.type)} · ${esc(xDxGroup(x.type))}</div>
+      <b style="display:block;font-size:18px;margin:4px 0">${esc(x.name)}${x.owner ? ' · ' + esc(x.owner) : ''}</b>
+      <span class="x-st" style="background:${xDxCol(x)};color:#fff">${esc(xDxState(x))}</span>
+      <div style="font-size:22px;font-weight:800;margin:10px 0;color:${xDxCol(x)}">${dmy(x.expiry)} <small style="font-size:14px">${x.status === 'Active' ? xDxWhen(x) : ''}</small></div>
+      <dl class="x-dl">${x.num ? `<dt>Number</dt><dd>${esc(x.num)}</dd>` : ''}${x.issue ? `<dt>Issued</dt><dd>${dmy(x.issue)}</dd>` : ''}<dt>Reminder</dt><dd>${x.remind} days before</dd>
+        ${D.where ? `<dt>Kept at</dt><dd>${esc(D.where)}</dd>` : ''}${D.notes ? `<dt>Notes</dt><dd style="white-space:pre-wrap">${esc(D.notes)}</dd>` : ''}
+        ${prev ? `<dt>Previous</dt><dd><button class="linkbtn" data-xdxo="${esc(prev.id)}">Valid until ${dmy(prev.expiry)}</button></dd>` : ''}${next ? `<dt>Renewed</dt><dd><button class="linkbtn" data-xdxo="${esc(next.id)}">New one valid until ${dmy(next.expiry)}</button></dd>` : ''}
+        <dt>Added</dt><dd>${esc(x.by)} · ${dmy(x.at)}</dd></dl>
+      ${tl.length ? `<details class="x-fold" style="margin-top:10px"><summary>History<span>${tl.length}</span></summary><div>${tl.map(h => `<div class="x-vrow"><span>${esc(h.a)}${h.note ? ` <small class="hint">· ${esc(h.note)}</small>` : ''}</span><small>${esc(h.who)} · ${dmy(h.at)}</small></div>`).join('')}</div></details>` : ''}
+    </div></div>
+    ${A ? `<div class="card" style="border:2px solid var(--ok)"><div class="body"><b>Renewed – enter the new dates</b>
+      <div class="x-two"><div><label for="xdxa-issue">New issue date</label><input id="xdxa-issue" type="date" data-xdxa="issue" value="${esc(A.issue)}"></div><div><label for="xdxa-expiry">New expiry date</label><input id="xdxa-expiry" type="date" data-xdxa="expiry" value="${esc(A.expiry)}"></div></div>
+      <label for="xdxa-num">Number (if it changed)</label><input id="xdxa-num" data-xdxa="num" value="${esc(A.num)}">
+      <div class="x-ap-btns" style="grid-template-columns:1fr 1.4fr;margin-top:10px"><button class="btn sec" data-xdxaclose>Back</button><button class="btn ok" data-xdxrenewgo>Save renewal</button></div></div></div>`
+    : `<div class="x-save"><div><button class="btn sec" data-xdxback>Back</button>
+      ${can && x.status === 'Active' ? `<button class="btn sec" data-xdxedit>Edit</button><button class="btn sec" data-xdxcancel style="color:var(--danger)">Not needed</button><button class="btn ok" data-xdxrenew>Renewed</button>` : ''}
+      ${can && x.status === 'Cancelled' ? `<button class="btn sec" data-xdxreact>Active again</button>` : ''}</div></div>`}`;
+  $('exp').scrollTop = A ? $('exp').scrollHeight : 0;
+}
+async function xDxDo(action, info, btn){
+  if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+  try { const before = new Set(xDxs().map(x => x.id)); X.d = await server('expExpiryAction', X.dxId, action, info, X.pin); keep('exp.cache', X.d); X.dxAct = null;
+    const nu = action === 'renew' ? xDxs().find(x => !before.has(x.id)) : null; toast(action === 'renew' ? 'Renewal saved' : action === 'cancel' ? 'Marked not needed' : 'Active again');
+    xDxDetail(nu ? nu.id : X.dxId); }
+  catch (e) { toast(errText(e)); if (btn) { btn.disabled = false; btn.textContent = 'Try again'; } }
+}
+/* what expires next: A4 list + WhatsApp text */
+function xDxDue(days){ return xDxs().filter(x => x.status === 'Active' && xDxLeft(x) <= days).sort((a, b) => a.expiry.localeCompare(b.expiry)); }
+function xDxPrint(){
+  const L = xDxs().filter(x => x.status === 'Active').sort((a, b) => a.expiry.localeCompare(b.expiry)), n = k => L.filter(x => xDxState(x) === k).length;
+  const body = `<div class="lh-grid"><div class="lh-card"><small>Summary</small><b>${L.length} active documents</b><div>Expired ${n('Expired')} · renew soon ${n('Renew soon')} · valid ${n('Valid')}</div></div>
+      <div class="lh-card"><small>Next to expire</small><b>${L[0] ? esc(L[0].name) + (L[0].owner ? ' – ' + esc(L[0].owner) : '') : '–'}</b><div>${L[0] ? dmy(L[0].expiry) + ' (' + xDxWhen(L[0]) + ')' : ''}</div></div></div>
+    ${Object.keys(XDX_TYPES).map(g => { const G = L.filter(x => xDxGroup(x.type) === g); return G.length ? `<div class="lh-sec">${g}</div><table class="lh-tb"><thead><tr><th>Document</th><th>For</th><th>Number</th><th style="width:22mm">Expiry</th><th style="width:30mm">Status</th></tr></thead><tbody>
+      ${G.map(x => `<tr><td>${esc(x.name)}<br><small style="color:#5d6a7e">${esc(x.type)}</small></td><td>${esc(x.owner || '')}</td><td>${esc(x.num || '')}</td><td style="white-space:nowrap">${dmy(x.expiry)}</td>
+        <td style="color:${xDxState(x) === 'Expired' ? '#a93226' : xDxState(x) === 'Renew soon' ? '#b7791f' : '#17734a'};font-weight:700">${xDxState(x)}<br><small style="font-weight:400">${xDxWhen(x)}</small></td></tr>`).join('')}</tbody></table>` : ''; }).join('')}`;
+  lhPrint('DOCUMENT EXPIRY LIST', [['Date', dmy(today())], ['Active', String(L.length)]], body);
+}
+function xDxText(){
+  const L = xDxDue(90); if (!L.length) return '*Al Tarwi – documents*\nNothing expires in the next 90 days.';
+  return ['*Al Tarwi – documents to renew*', ...L.map(x => `${xDxLeft(x) < 0 ? '🔴' : xDxLeft(x) <= x.remind ? '🟠' : '🟢'} ${x.name}${x.owner ? ' – ' + x.owner : ''}: ${dmy(x.expiry)} (${xDxWhen(x)})`)].join('\n');
+}
 /* Money: client documents, payments, costs, expenses (admin / MD) */
 function xProjMoney(code){
   const s = xSite(code), d = X.d, m = xSiteMoney(code);
@@ -5774,6 +5876,32 @@ $('exp').addEventListener('click', async e => {
   if (D.xweek) { X.siteCode = D.xweek; X.wkMon = xWkMon(today()); return xGo('weekly'); }
   if (D.xwkmove) { X.wkMon = xAddDays(X.wkMon, +D.xwkmove); if (X.wkMon > xWkMon(today())) X.wkMon = xWkMon(today()); xWeekly(X.siteCode); return; }
   if ('xwkprint' in D) { b.disabled = true; try { await xWkPrint(X.siteCode); } finally { b.disabled = false; } return; }
+  /* document expiry */
+  if ('xdxs' in D) { X.dxGroup = ''; X.dxQ = ''; return xGo('dxs'); }
+  if ('xdxg' in D) { X.dxGroup = D.xdxg; xDxList(); return; }
+  if ('xdxnew' in D) { X.dxf = { type: 'Trade licence', name: 'Trade licence', owner: 'Al Tarwi Building Contracting', num: '', issue: '', expiry: '', remind: '30', data: {} }; xDxForm(); return; }
+  if ('xdxback' in D) { X.dxf = null; X.dxAct = null; if (!xBack()) xGo('dxs'); return; }
+  if ('xdxsave' in D && X.dxf) { const f = X.dxf, err = $('xdx-err');
+    if (!String(f.name || '').trim()) { err.textContent = 'Write the document name.'; return; }
+    if (!f.expiry) { err.textContent = 'Enter the expiry date.'; return; }
+    if (f.issue && f.issue > f.expiry) { err.textContent = 'The issue date is after the expiry date.'; return; }
+    b.disabled = true; b.textContent = 'Saving…';
+    try { const before = new Set(xDxs().map(x => x.id)); X.d = await server('expSaveExpiry', f, X.pin); keep('exp.cache', X.d);
+      const x = f.id ? xDx(f.id) : xDxs().find(y => !before.has(y.id)); X.dxf = null; toast('Saved' + (x ? ' – ' + xDxWhen(x) : ''));
+      if (x) { X.dxId = x.id; xGo('dxd'); } else xGo('dxs'); }
+    catch (er) { err.textContent = errText(er); b.disabled = false; b.textContent = 'Try again'; }
+    return; }
+  if (D.xdxo) { X.dxAct = null; X.dxId = D.xdxo; return xGo('dxd'); }
+  if ('xdxedit' in D) { const x = xDx(X.dxId); X.dxf = { id: x.id, type: x.type, name: x.name, owner: x.owner, num: x.num, issue: x.issue, expiry: x.expiry, remind: String(x.remind), data: { where: x.data.where || '', notes: x.data.notes || '' } }; xDxForm(); return; }
+  if ('xdxrenew' in D) { const x = xDx(X.dxId); X.dxAct = { id: x.id, issue: today(), expiry: '', num: x.num || '' }; xDxDetail(x.id); const n = $('xdxa-expiry'); if (n) n.focus(); return; }
+  if ('xdxaclose' in D) { X.dxAct = null; xDxDetail(X.dxId); return; }
+  if ('xdxrenewgo' in D && X.dxAct) { const A = X.dxAct, x = xDx(X.dxId);
+    if (!A.expiry) { toast('Enter the new expiry date'); return; } if (A.expiry <= x.expiry) { toast('The new expiry must be after ' + dmy(x.expiry)); return; }
+    return xDxDo('renew', { issue: A.issue, expiry: A.expiry, num: A.num }, b); }
+  if ('xdxcancel' in D) { if (!await ask('Mark ' + xDx(X.dxId).name + ' as no longer needed? No more reminders for it.', 'Not needed')) return; return xDxDo('cancel', {}, b); }
+  if ('xdxreact' in D) return xDxDo('reactivate', {}, b);
+  if ('xdxprint' in D) { xDxPrint(); return; }
+  if ('xdxwa' in D) { window.open('https:/' + '/wa.me/?text=' + encodeURIComponent(xDxText()), '_blank', 'noopener'); return; }
   /* snag list */
   if ('xsns' in D) { X.snSite = D.xsns || ''; X.snFilt = 'open'; return xGo('sns'); }
   if (D.xsnf) { X.snFilt = D.xsnf; xSnList(); return; }
@@ -5956,6 +6084,12 @@ $('exp').addEventListener('click', async e => {
 $('exp').addEventListener('input', e => {
   const t = e.target;
   if ('xwknote' in t.dataset && X.siteCode && X.wkMon) { keep(xWkNoteKey(X.siteCode, X.wkMon), t.value); return; }
+  if (t.dataset.xdx && X.dxf) { const k = t.dataset.xdx, f = X.dxf, prevType = f.type; f[k] = t.value;
+    if (k === 'type') { if (!f.name || f.name === prevType) f.name = t.value; const g = xDxGroup(t.value); if (g !== xDxGroup(prevType)) f.owner = g === 'Company' ? 'Al Tarwi Building Contracting' : ''; xDxForm(); }
+    return; }
+  if (t.dataset.xdxd && X.dxf) { X.dxf.data[t.dataset.xdxd] = t.value; return; }
+  if (t.dataset.xdxa && X.dxAct) { X.dxAct[t.dataset.xdxa] = t.value; return; }
+  if ('xdxq' in t.dataset) { X.dxQ = t.value; clearTimeout(X._dxq); X._dxq = setTimeout(() => { xDxList(); const n = document.querySelector('[data-xdxq]'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 350); return; }
   if (t.dataset.xsn && X.snf) { X.snf[t.dataset.xsn] = t.value; if (t.dataset.xsn === 'site' && !X.snf.id) xSnForm(); return; }
   if (t.dataset.xsnd && X.snf) { X.snf.data[t.dataset.xsnd] = t.value; return; }
   if ('xsnsite' in t.dataset) { X.snSite = t.value; xSnList(); return; }
