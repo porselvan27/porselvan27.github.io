@@ -1981,8 +1981,8 @@ function openExp(){
   xLoad();
 }
 /* screens xGo can draw by itself (lists and pages). Forms and detail screens are left alone when fresh data arrives. */
-const XVIEWS = new Set(['home', 'list', 'appr', 'count', 'adv', 'reimb', 'cost', 'budget', 'veh', 'bank', 'chq', 'docs', 'sites', 'new', 'site', 'supp', 'suppd', 'pnl', 'pnld', 'letters', 'ltrd', 'ltrnew', 'brec', 'srec', 'miss', 'sum', 'paysch']);
-const XPROJ = new Set(['sites', 'site', 'sitef', 'actf', 'paysch']);
+const XVIEWS = new Set(['home', 'list', 'appr', 'count', 'adv', 'reimb', 'cost', 'budget', 'veh', 'bank', 'chq', 'docs', 'sites', 'new', 'site', 'supp', 'suppd', 'pnl', 'pnld', 'letters', 'ltrd', 'ltrnew', 'brec', 'srec', 'miss', 'sum', 'paysch', 'weekly']);
+const XPROJ = new Set(['sites', 'site', 'sitef', 'actf', 'paysch', 'weekly']);
 function xLoad(){
   return server('expAll', X.pin).then(d => { X.d = d; keep('exp.cache', d);
       const v = X.view;
@@ -2019,7 +2019,7 @@ function xGo(v){
   else if (v === 'count') xCount(); else if (v === 'adv') xAdv(); else if (v === 'reimb') xReimb();
   else if (v === 'cost') xCost(); else if (v === 'budget') xBudget(); else if (v === 'veh') xVeh();
   else if (v === 'bank') { if (was !== 'bank' && was !== 'detail' && was !== 'chqd') X.bankSel = ''; xBank(); } else if (v === 'chq') xChq();
-  else if (v === 'docs') xDocs(); else if (v === 'sites') xSites(); else if (v === 'new') xNewMenu(); else if (v === 'site') xSitePage(X.siteCode); else if (v === 'paysch') xPaySch(X.siteCode);
+  else if (v === 'docs') xDocs(); else if (v === 'sites') xSites(); else if (v === 'new') xNewMenu(); else if (v === 'site') xSitePage(X.siteCode); else if (v === 'paysch') xPaySch(X.siteCode); else if (v === 'weekly') xWeekly(X.siteCode);
   else if (v === 'supp') xSupp(); else if (v === 'suppd') xSuppDetail(X.suppName); else if (v === 'pnl') xPnl(); else if (v === 'pnld') xPnlSite(X.pnlSite);
   else if (v === 'letters') xLetters(); else if (v === 'ltrd') xLtrDetail(X.ltrId); else if (v === 'ltrnew') xLtrMenu(); else if (v === 'brec') xBankRec(); else if (v === 'srec') xSuppRec();
   else if (v === 'miss') xMiss(); else if (v === 'sum') { if (was !== 'sum') { X.sum = {}; X.sumDate = today(); } xSum(); }
@@ -3789,7 +3789,8 @@ function xProjOverview(code, reps, L){
 function xProjReports(code, reps){
   const m = today().slice(0, 7), mon = reps.filter(r => String(r.date).slice(0, 7) === m);
   const dl = xDeliveries(code, 60), all = xSeesAll();
-  return `<div class="x-big"><button class="in" data-xdsr="${esc(code)}">${reps[0] && reps[0].date === today() ? "Open today's report" : "+ Today's report"}<small>Labour, materials, stock, work, photos</small></button></div>
+  return `<div class="x-big"><button class="in" data-xdsr="${esc(code)}">${reps[0] && reps[0].date === today() ? "Open today's report" : "+ Today's report"}<small>Labour, materials, stock, work, photos</small></button>
+      <button class="out" data-xweek="${esc(code)}">Weekly report<small>Week summary · PDF · WhatsApp</small></button></div>
     <div class="x-stats" style="margin-top:10px"><div><b>${reps.length}</b><small>Reports</small></div><div><b>${mon.length}</b><small>This month</small></div><div><b>${mon.reduce((n, r) => n + xRepMen(r), 0)}</b><small>Man-days this month</small></div></div>
     <div class="x-list" style="margin-top:10px">${reps.slice(0, 60).map(r => { const w = (r.work || []).map(x => x.text).filter(Boolean), ph = (r.photos || []).filter(p => p.id || p.src).length;
       return `<button class="x-it" data-xdsropen="${esc(r.id)}"><span class="ic in">${esc(String(r.date).slice(8, 10))}</span>
@@ -3798,6 +3799,114 @@ function xProjReports(code, reps){
     ${reps.length > 60 ? '<p class="hint">Showing the latest 60. Older ones are in Daily Site Report → Past reports.</p>' : ''}
     ${dl.length ? `<details class="x-fold"><summary>Materials delivered (60 days)<span>${dl.length} lines</span></summary><div>${dl.slice(0, 30).map(x => `<div class="x-vrow"><span>${dmy(x.date)} · ${esc(x.qty)} ${esc(x.desc)}<br><small class="hint">${esc(x.party || 'supplier not written')}</small></span>
       ${all ? `<b style="color:${x.bill ? 'var(--ok)' : 'var(--danger)'};white-space:normal;text-align:right">${x.bill ? 'Billed ' + esc(x.bill.voucher) : 'No bill yet'}</b>` : ''}</div>`).join('')}</div></details>` : ''}`;
+}
+/* ---------- Weekly site report: one week (Monday–Sunday) of Daily Site Reports for one project ---------- */
+const xWkMon = d => { const x = new Date(String(d).slice(0, 10) + 'T12:00'); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x.toISOString().slice(0, 10); };
+const XWKDAY = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+function xWkData(code, mon){
+  const sun = xAddDays(mon, 6), dates = [0, 1, 2, 3, 4, 5, 6].map(i => xAddDays(mon, i)), t0 = today();
+  const byDate = {};          // one report per day (the latest saved one if there are two)
+  xAllReports().filter(r => normSite(r.site) === code && r.date >= mon && r.date <= sun)
+    .forEach(r => { if (!byDate[r.date] || String(r.id) > String(byDate[r.date].id)) byDate[r.date] = r; });
+  const subNames = [], T = { coSk: 0, coUn: 0, sub: 0, men: 0 };
+  const days = dates.map((date, i) => {
+    const r = byDate[date], o = { date, day: XWKDAY[i], rep: r || null, coSk: 0, coUn: 0, sub: {}, subTot: 0, men: 0, work: [], rec: [], sent: [], photos: [] };
+    if (!r) return o;
+    (r.co || []).forEach(x => { if (x.v === 2) { if (x.status === 'Absent' || !(String(x.name || '').trim() || String(x.trade || '').trim())) return; UNSKILLED.test(x.trade || '') ? o.coUn++ : o.coSk++; }
+      else { o.coSk += num(x.skilled); o.coUn += num(x.unskilled); } });
+    (r.sub || []).forEach(x => { const n = num(x.skilled) + num(x.unskilled); if (!n) return; const k = String(x.name || '').trim() || 'Subcontractor';
+      if (subNames.indexOf(k) < 0) subNames.push(k); o.sub[k] = (o.sub[k] || 0) + n; o.subTot += n; });
+    o.men = o.coSk + o.coUn + o.subTot;
+    o.work = (r.work || []).map(w => String(w.text || '').trim()).filter(Boolean);
+    o.rec = (r.rec || []).filter(m => String(m.desc || '').trim()); o.sent = (r.sent || []).filter(m => String(m.desc || '').trim());
+    o.photos = (r.photos || []).filter(p => p.id || p.src).map(p => Object.assign({ date }, p));
+    T.coSk += o.coSk; T.coUn += o.coUn; T.sub += o.subTot; T.men += o.men;
+    return o; });
+  const done = days.filter(d => d.rep), missing = days.filter(d => !d.rep && d.date <= t0 && d.day !== 'Sun');   // Sunday off: not counted as missing
+  const last = done[done.length - 1], stk = last ? (last.rep.stk || []).filter(s => s.mat && [s.open, s.recd, s.issue].some(v => String(v == null ? '' : v).trim() !== '')).map(s =>
+    ({ mat: s.mat, unit: s.unit, close: xr2(num(s.open) + num(s.recd) - num(s.issue)), recd: days.reduce((a, d) => a + (d.rep ? num(((d.rep.stk || []).find(z => z.mat === s.mat) || {}).recd) : 0), 0) })) : [];
+  const sch = xSch(code); let prog = null;
+  if (sch && sch.items && sch.items.length) {
+    const st = xSchStats(sch, sun < t0 ? sun : t0), nMon = xAddDays(mon, 7), nSun = xAddDays(mon, 13);
+    const on = it => it.start <= sun && xActEnd(it) >= mon, nxt = it => +it.pct < 100 && it.start <= nSun && xActEnd(it) >= nMon;
+    prog = { st, now: sch.items.filter(on).map(it => Object.assign({ x: xActStatus(it) }, it)), next: sch.items.filter(nxt) };
+  }
+  const peak = days.reduce((m, d) => d.men > m.men ? d : m, days[0]);
+  return { code, mon, sun, days, done, missing, subNames, T, avg: done.length ? Math.round(T.men / done.length * 10) / 10 : 0, peak, stk, prog,
+    photos: [].concat(...days.map(d => d.photos)), engs: [...new Set(done.map(d => String(d.rep.eng || '').trim()).filter(Boolean))] };
+}
+const xWkNoteKey = (code, mon) => 'wk.note.' + code + '.' + mon;
+function xWeekly(code){
+  X.view = 'weekly'; X.siteCode = code; if (!X.wkMon) X.wkMon = xWkMon(today());
+  const s = xSite(code) || {}, W = xWkData(code, X.wkMon), thisMon = xWkMon(today()), note = load(xWkNoteKey(code, W.mon), '');
+  const li = a => a.map(t => `<li>${esc(t)}</li>`).join('');
+  xMain().innerHTML = `<button class="linkbtn" data-xsitep="${esc(code)}" style="margin-bottom:8px">‹ ${esc(code)}${s.client ? ' · ' + esc(s.client) : ''}</button>
+    <div class="card"><div class="body" style="display:flex;align-items:center;gap:8px">
+      <button class="btn sec" data-xwkmove="-7" aria-label="Previous week">‹</button>
+      <div style="flex:1;text-align:center"><b>Week ${dmy(W.mon)} – ${dmy(W.sun)}</b><br><small class="hint">${W.mon === thisMon ? 'This week' : W.mon === xAddDays(thisMon, -7) ? 'Last week' : ''}</small></div>
+      <button class="btn sec" data-xwkmove="7" aria-label="Next week"${W.mon >= thisMon ? ' disabled' : ''}>›</button></div></div>
+    <div class="x-stats" style="margin-top:10px"><div><b>${W.done.length}/7</b><small>Days reported</small></div><div><b>${W.T.men}</b><small>Man-days</small></div><div><b>${W.avg}</b><small>Average men / day</small></div></div>
+    ${W.missing.length ? `<div class="x-warn" style="margin-top:10px">No daily report for ${W.missing.map(d => d.day + ' ' + dmy(d.date).slice(0, 5)).join(', ')}.</div>` : ''}
+    ${W.prog ? `<div class="x-sec">Programme</div><div class="card"><div class="body"><div class="x-vrow"><span>Work done</span><b>${W.prog.st.actual}% <small class="hint">· planned ${W.prog.st.plan}% by ${dmy(W.sun < today() ? W.sun : today())}</small></b></div>${xBar(W.prog.st.actual, 100)}
+      <small class="hint">${W.prog.st.diff >= 0 ? 'On / ahead of schedule' : 'Behind by ' + (-W.prog.st.diff) + '%'} · ${W.prog.now.length} activit${W.prog.now.length === 1 ? 'y' : 'ies'} this week · ${W.prog.next.length} next week</small></div></div>` : ''}
+    <div class="x-sec">Manpower per day</div>
+    <style>.x-wk td,.x-wk th{padding:5px 4px;border-bottom:1px solid var(--line)}.x-wk th{font-size:11px;font-weight:600;text-align:right}.x-wk th:first-child{text-align:left}.x-wk td.n{text-align:right;font-variant-numeric:tabular-nums}</style>
+    <div class="card"><div class="body" style="overflow-x:auto"><table class="x-wk" style="width:100%;border-collapse:collapse;font-size:13px">
+      <tr><th>Day</th><th>Our skilled</th><th>Our unskilled</th><th>Subcon.</th><th>Total</th></tr>
+      ${W.days.map(d => `<tr style="${d.rep ? '' : 'color:var(--mut,#8a94a6)'}"><td>${d.day} ${dmy(d.date).slice(0, 5)}</td>${d.rep ? `<td class="n">${d.coSk}</td><td class="n">${d.coUn}</td><td class="n">${d.subTot}</td><td class="n"><b>${d.men}</b></td>` : `<td colspan="4" style="text-align:center">${d.date > today() ? '' : d.day === 'Sun' ? 'day off' : 'no report'}</td>`}</tr>`).join('')}
+      <tr style="border-top:2px solid var(--line)"><td><b>Total</b></td><td class="n"><b>${W.T.coSk}</b></td><td class="n"><b>${W.T.coUn}</b></td><td class="n"><b>${W.T.sub}</b></td><td class="n"><b>${W.T.men}</b></td></tr></table>
+      ${W.subNames.length ? `<p class="hint" style="margin:8px 0 0">Subcontractors: ${W.subNames.map(n => esc(n) + ' ' + W.days.reduce((a, d) => a + (d.sub[n] || 0), 0) + ' man-days').join(' · ')}</p>` : ''}</div></div>
+    <div class="x-sec">Work done</div><div class="card"><div class="body">${W.done.map(d => `<div style="margin-bottom:8px"><b>${d.day} ${dmy(d.date)}</b>${d.work.length ? `<ul style="margin:4px 0 0;padding-left:18px">${li(d.work)}</ul>` : '<p class="hint" style="margin:2px 0 0">No work written.</p>'}</div>`).join('') || '<p class="hint">No reports this week.</p>'}</div></div>
+    ${W.done.some(d => d.rec.length) ? `<div class="x-sec">Materials received</div><div class="card"><div class="body">${W.done.map(d => d.rec.map(m => `<div class="x-vrow"><span>${dmy(d.date).slice(0, 5)} · ${esc(m.desc)}<br><small class="hint">${esc(m.party || '')}</small></span><b>${esc(m.qty || '')}</b></div>`).join('')).join('')}</div></div>` : ''}
+    ${W.photos.length ? `<div class="x-sec">Photos (${W.photos.length})</div><div class="x-rc">${W.photos.slice(0, 12).map(p => `<a class="ph" ${p.id ? `href="${esc(viewUrl(p))}" target="_blank" rel="noopener"` : ''}><img src="${esc(p.src || thumb(p, 300))}" alt="Photo ${dmy(p.date)}"></a>`).join('')}</div>` : ''}
+    <div class="x-sec">Notes for the report (optional)</div>
+    <textarea data-xwknote rows="3" placeholder="Issues, delays, what is planned next week, anything the client should know…" aria-label="Notes for the weekly report" style="width:100%">${esc(note)}</textarea>
+    <div class="x-save"><div><button class="btn sec" data-xwkwa>WhatsApp text</button><button class="btn" data-xwkprint${W.done.length ? '' : ' disabled'}>Print / PDF</button></div></div>`;
+}
+/* short text summary for WhatsApp */
+function xWkText(code){
+  const s = xSite(code) || {}, W = xWkData(code, X.wkMon), note = load(xWkNoteKey(code, W.mon), '');
+  const L = [`*Weekly Site Report – ${code}*`, [s.project, s.client].filter(Boolean).join(' · '), `Week ${dmy(W.mon)} to ${dmy(W.sun)}`, '',
+    `Reports: ${W.done.length}/7 days · Man-days: ${W.T.men} (our staff ${W.T.coSk + W.T.coUn}, subcontractors ${W.T.sub}) · Average ${W.avg}/day`];
+  if (W.prog) L.push(`Progress: ${W.prog.st.actual}% done (planned ${W.prog.st.plan}%)`);
+  if (W.missing.length) L.push('No report: ' + W.missing.map(d => d.day + ' ' + dmy(d.date).slice(0, 5)).join(', '));
+  L.push('', '*Work done*'); W.done.forEach(d => { if (d.work.length) L.push(d.day + ' ' + dmy(d.date).slice(0, 5) + ': ' + d.work.join('; ')); });
+  const rec = [].concat(...W.done.map(d => d.rec.map(m => dmy(d.date).slice(0, 5) + ' ' + m.desc + (m.qty ? ' – ' + m.qty : '') + (m.party ? ' (' + m.party + ')' : ''))));
+  if (rec.length) L.push('', '*Materials received*', ...rec);
+  if (W.prog && W.prog.next.length) L.push('', '*Planned next week*', ...W.prog.next.slice(0, 8).map(it => '• ' + it.name));
+  if (note.trim()) L.push('', '*Notes*', note.trim());
+  return L.join('\n');
+}
+/* A4 letterhead printout */
+async function xWkPrint(code){
+  const s = xSite(code) || {}, W = xWkData(code, X.wkMon), note = load(xWkNoteKey(code, W.mon), '');
+  let pics = W.photos.slice(0, 6).map(p => ({ src: p.src || thumb(p, 800), cap: (p.cap ? p.cap + ' · ' : '') + dmy(p.date), id: p.id }));
+  const ids = pics.filter(p => p.id && !/^data:/.test(p.src)).map(p => p.id);
+  if (ids.length) { toast('Preparing photos…');
+    try { const got = await server('weekPhotos', ids, X.pin || dsrPin()); pics = pics.map(p => (got && got[p.id]) ? Object.assign({}, p, { src: got[p.id] }) : p); } catch (e) {} }
+  const td = v => `<td class="n">${v}</td>`;
+  const body = `<div class="lh-grid"><div class="lh-card"><small>Project</small><b>${esc(s.project || code)}</b><div>${esc(s.client || '')}</div><div>${esc([s.plot ? 'Plot ' + s.plot : '', s.location].filter(Boolean).join(', '))}</div>${s.consultant ? `<div>Consultant: ${esc(s.consultant)}</div>` : ''}</div>
+      <div class="lh-card"><small>This week</small><b>${W.T.men} man-days · ${W.done.length} of 7 days reported</b><div>Average ${W.avg} men a day · most on ${W.peak.day} ${dmy(W.peak.date).slice(0, 5)} (${W.peak.men})</div>
+        ${W.prog ? `<div>Progress ${W.prog.st.actual}% done · planned ${W.prog.st.plan}% (${W.prog.st.diff >= 0 ? 'on / ahead of schedule' : 'behind by ' + (-W.prog.st.diff) + '%'})</div>` : ''}${W.engs.length ? `<div>Site engineer: ${esc(W.engs.join(', '))}</div>` : ''}</div></div>
+    <div class="lh-sec">Manpower</div>
+    <table class="lh-tb"><thead><tr><th>Day</th><th>Date</th><th class="n">Our skilled</th><th class="n">Our unskilled</th>${W.subNames.map(n => `<th class="n">${esc(n)}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>
+      ${W.days.map(d => `<tr><td>${d.day}</td><td>${dmy(d.date)}</td>${d.rep ? td(d.coSk) + td(d.coUn) + W.subNames.map(n => td(d.sub[n] || 0)).join('') + `<td class="n"><b>${d.men}</b></td>`
+        : `<td colspan="${3 + W.subNames.length}" style="color:#8a94a6;text-align:center">${d.date > today() ? '' : d.day === 'Sun' ? 'Day off' : 'No report'}</td>`}</tr>`).join('')}
+      <tr><td colspan="2"><b>Total man-days</b></td>${td('<b>' + W.T.coSk + '</b>') + td('<b>' + W.T.coUn + '</b>') + W.subNames.map(n => td('<b>' + W.days.reduce((a, d) => a + (d.sub[n] || 0), 0) + '</b>')).join('')}<td class="n"><b>${W.T.men}</b></td></tr></tbody></table>
+    <div class="lh-sec">Work done</div>
+    <table class="lh-tb"><thead><tr><th style="width:32mm">Date</th><th>Work carried out</th></tr></thead><tbody>
+      ${W.done.map(d => `<tr><td style="white-space:nowrap">${d.day} ${dmy(d.date)}</td><td>${d.work.length ? d.work.map(esc).join('<br>') : '<span style="color:#8a94a6">Not written</span>'}</td></tr>`).join('')}</tbody></table>
+    ${W.done.some(d => d.rec.length || d.sent.length) ? `<div class="lh-sec">Materials</div><table class="lh-tb"><thead><tr><th style="width:24mm">Date</th><th style="width:18mm">In / out</th><th>Description</th><th>Quantity</th><th>Supplier / site</th></tr></thead><tbody>
+      ${W.done.map(d => d.rec.map(m => `<tr><td style="white-space:nowrap">${dmy(d.date)}</td><td>Received</td><td>${esc(m.desc)}</td><td>${esc(m.qty || '')}</td><td>${esc(m.party || '')}</td></tr>`).join('') + d.sent.map(m => `<tr><td style="white-space:nowrap">${dmy(d.date)}</td><td>Sent out</td><td>${esc(m.desc)}</td><td>${esc(m.qty || '')}</td><td>${esc(m.party || '')}</td></tr>`).join('')).join('')}</tbody></table>` : ''}
+    ${W.stk.length ? `<div class="lh-sec">Stock on site at ${dmy(W.done[W.done.length - 1].date)}</div><table class="lh-tb"><thead><tr><th>Material</th><th>Unit</th><th class="n">Received this week</th><th class="n">Balance on site</th></tr></thead><tbody>
+      ${W.stk.map(x => `<tr><td>${esc(x.mat)}</td><td>${esc(x.unit || '')}</td><td class="n">${xr2(x.recd) || ''}</td><td class="n"><b>${x.close}</b></td></tr>`).join('')}</tbody></table>` : ''}
+    ${W.prog && (W.prog.now.length || W.prog.next.length) ? `<div class="lh-sec">Programme</div><table class="lh-tb"><thead><tr><th>Activity</th><th>Planned</th><th class="n">% done</th><th>Status</th></tr></thead><tbody>
+      ${W.prog.now.map(it => `<tr><td>${esc(it.name)}</td><td>${dmy(it.start)} – ${dmy(xActEnd(it))}</td><td class="n">${+it.pct}%</td><td>${esc(it.x.st)}${it.x.delay ? ' (' + it.x.delay + ' d)' : ''}</td></tr>`).join('')}
+      ${W.prog.next.filter(it => !W.prog.now.includes(it) && !W.prog.now.some(n => n.id === it.id)).map(it => `<tr><td>${esc(it.name)}</td><td>${dmy(it.start)} – ${dmy(xActEnd(it))}</td><td class="n">${+it.pct}%</td><td>Next week</td></tr>`).join('')}</tbody></table>` : ''}
+    ${note.trim() ? `<div class="lh-sec">Notes</div><div class="lh-words" style="font-weight:400;white-space:pre-wrap">${esc(note.trim())}</div>` : ''}
+    ${pics.length ? `<div class="lh-sec">Site photos</div><div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:3mm">${pics.map(p => `<div style="break-inside:avoid"><img src="${esc(p.src)}" alt="" style="width:100%;height:42mm;object-fit:cover;border-radius:2mm;display:block"><div style="font-size:7.6pt;color:#5d6a7e;margin-top:1mm">${esc(p.cap)}</div></div>`).join('')}</div>` : ''}
+    <div class="lh-sig" style="grid-template-columns:1fr 1fr"><div>Prepared by<small>${esc(W.engs[0] || 'Site Engineer')}</small></div><div>Checked by<small>Project Manager</small></div></div>`;
+  lhPrint('WEEKLY SITE REPORT', [['Project', esc(code)], ['Week', dmy(W.mon).slice(0, 5) + ' – ' + dmy(W.sun)], ['Man-days', String(W.T.men)]], body, { name: 'Weekly Report ' + code + ' ' + dmy(W.mon) });
 }
 /* Money: client documents, payments, costs, expenses (admin / MD) */
 function xProjMoney(code){
@@ -5257,6 +5366,10 @@ $('exp').addEventListener('click', async e => {
     return;
   }
   if ('xhsearch' in D) return xHomeSearch();
+  if (D.xweek) { X.siteCode = D.xweek; X.wkMon = xWkMon(today()); return xGo('weekly'); }
+  if (D.xwkmove) { X.wkMon = xAddDays(X.wkMon, +D.xwkmove); if (X.wkMon > xWkMon(today())) X.wkMon = xWkMon(today()); xWeekly(X.siteCode); return; }
+  if ('xwkprint' in D) { b.disabled = true; try { await xWkPrint(X.siteCode); } finally { b.disabled = false; } return; }
+  if ('xwkwa' in D) { window.open('https:/' + '/wa.me/?text=' + encodeURIComponent(xWkText(X.siteCode)), '_blank', 'noopener'); return; }
   if ('xmydsr' in D) { document.body.classList.remove('at-exp'); openApp('form'); return; }
   if (D.xfs) { X.filt ={ month: '', site: '', cat: '', status: D.xfs, q: '' }; return xGo('list'); }
   if (D.xaddrc2) { X.addRc = D.xaddrc2; $('x-photo').click(); return; }
@@ -5329,6 +5442,7 @@ $('exp').addEventListener('click', async e => {
 });
 $('exp').addEventListener('input', e => {
   const t = e.target;
+  if ('xwknote' in t.dataset && X.siteCode && X.wkMon) { keep(xWkNoteKey(X.siteCode, X.wkMon), t.value); return; }
   if (t.dataset.xi && X.f) { const k = t.dataset.xi; X.f[k] = t.type === 'checkbox' ? t.checked : t.value;
     if (X.f.type === 'CLIENT RECEIPT' && k === 'alloc') { X.f.party = xSite(t.value).client || X.f.party || ''; const inv = xOldestInv(t.value); X.f.invNo = inv ? inv.no : '';
       if (inv && !xr2(X.f.amount)) X.f.amount = xr2(inv.total - xDocPaid(inv)).toFixed(2); }
