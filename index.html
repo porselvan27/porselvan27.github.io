@@ -1959,7 +1959,7 @@ const xMain = () => $('x-main');
 /* screen history inside Expenses / Projects (pages only; a detail or form screen goes back to the page it was opened from) */
 function xPush(v){
   if (X.restoring || !XVIEWS.has(v)) return;
-  const top = X.stack[X.stack.length - 1], e = { v, code: X.siteCode, supp: X.suppName, pnl: X.pnlSite, ltr: X.ltrId, mr: X.mrId, vo: X.voId, vs: X.voSite, sn: X.snId, ss: X.snSite, dx: X.dxId };
+  const top = X.stack[X.stack.length - 1], e = { v, code: X.siteCode, supp: X.suppName, pnl: X.pnlSite, ltr: X.ltrId, mr: X.mrId, vo: X.voId, vs: X.voSite, sn: X.snId, ss: X.snSite, dx: X.dxId, ph: X.phSite };
   if (top && top.v === v && (v !== 'site' || top.code === X.siteCode)) X.stack[X.stack.length - 1] = e; else X.stack.push(e);
   if (X.stack.length > 40) X.stack.shift();
 }
@@ -1968,7 +1968,7 @@ function xBack(){
   if (top && top.v === cur && (cur !== 'site' || top.code === X.siteCode)) { st.pop(); top = st[st.length - 1]; }
   if (!top) return false;
   X.f = null; X.df = null; X.actf = null;
-  Object.assign(X, { siteCode: top.code, suppName: top.supp, pnlSite: top.pnl, ltrId: top.ltr, mrId: top.mr, voId: top.vo, voSite: top.vs, snId: top.sn, snSite: top.ss, dxId: top.dx }); X.dxf = null; X.dxAct = null; X.mf = null; X.mrAct = null; X.vf = null; X.voAct = null; X.snf = null; X.snAct = null;
+  Object.assign(X, { siteCode: top.code, suppName: top.supp, pnlSite: top.pnl, ltrId: top.ltr, mrId: top.mr, voId: top.vo, voSite: top.vs, snId: top.sn, snSite: top.ss, dxId: top.dx, phSite: top.ph }); xPhClose(); X.dxf = null; X.dxAct = null; X.mf = null; X.mrAct = null; X.vf = null; X.voAct = null; X.snf = null; X.snAct = null;
   X.restoring = true; try { xGo(top.v); } finally { X.restoring = false; }
   return true;
 }
@@ -1981,8 +1981,8 @@ function openExp(){
   xLoad();
 }
 /* screens xGo can draw by itself (lists and pages). Forms and detail screens are left alone when fresh data arrives. */
-const XVIEWS = new Set(['home', 'list', 'appr', 'count', 'adv', 'reimb', 'cost', 'budget', 'veh', 'bank', 'chq', 'docs', 'sites', 'new', 'site', 'supp', 'suppd', 'pnl', 'pnld', 'letters', 'ltrd', 'ltrnew', 'brec', 'srec', 'miss', 'sum', 'paysch', 'weekly', 'mrs', 'mrd', 'vos', 'vod', 'sns', 'snd', 'dxs', 'dxd']);
-const XPROJ = new Set(['sites', 'site', 'sitef', 'actf', 'paysch', 'weekly', 'mrs', 'mrd', 'mrf', 'vos', 'vod', 'vof', 'sns', 'snd', 'snf']);
+const XVIEWS = new Set(['home', 'list', 'appr', 'count', 'adv', 'reimb', 'cost', 'budget', 'veh', 'bank', 'chq', 'docs', 'sites', 'new', 'site', 'supp', 'suppd', 'pnl', 'pnld', 'letters', 'ltrd', 'ltrnew', 'brec', 'srec', 'miss', 'sum', 'paysch', 'weekly', 'mrs', 'mrd', 'vos', 'vod', 'sns', 'snd', 'dxs', 'dxd', 'pht']);
+const XPROJ = new Set(['sites', 'site', 'sitef', 'actf', 'paysch', 'weekly', 'mrs', 'mrd', 'mrf', 'vos', 'vod', 'vof', 'sns', 'snd', 'snf', 'pht']);
 function xLoad(){
   return server('expAll', X.pin).then(d => { X.d = d; keep('exp.cache', d);
       const v = X.view;
@@ -2019,7 +2019,7 @@ function xGo(v){
   else if (v === 'count') xCount(); else if (v === 'adv') xAdv(); else if (v === 'reimb') xReimb();
   else if (v === 'cost') xCost(); else if (v === 'budget') xBudget(); else if (v === 'veh') xVeh();
   else if (v === 'bank') { if (was !== 'bank' && was !== 'detail' && was !== 'chqd') X.bankSel = ''; xBank(); } else if (v === 'chq') xChq();
-  else if (v === 'docs') xDocs(); else if (v === 'sites') xSites(); else if (v === 'new') xNewMenu(); else if (v === 'site') xSitePage(X.siteCode); else if (v === 'paysch') xPaySch(X.siteCode); else if (v === 'weekly') xWeekly(X.siteCode); else if (v === 'mrs') xMrList(); else if (v === 'mrd') xMrDetail(X.mrId); else if (v === 'vos') xVoList(); else if (v === 'vod') xVoDetail(X.voId); else if (v === 'sns') xSnList(); else if (v === 'snd') xSnDetail(X.snId); else if (v === 'dxs') xDxList(); else if (v === 'dxd') xDxDetail(X.dxId);
+  else if (v === 'docs') xDocs(); else if (v === 'sites') xSites(); else if (v === 'new') xNewMenu(); else if (v === 'site') xSitePage(X.siteCode); else if (v === 'paysch') xPaySch(X.siteCode); else if (v === 'weekly') xWeekly(X.siteCode); else if (v === 'mrs') xMrList(); else if (v === 'mrd') xMrDetail(X.mrId); else if (v === 'vos') xVoList(); else if (v === 'vod') xVoDetail(X.voId); else if (v === 'sns') xSnList(); else if (v === 'snd') xSnDetail(X.snId); else if (v === 'dxs') xDxList(); else if (v === 'dxd') xDxDetail(X.dxId); else if (v === 'pht') xPhList();
   else if (v === 'supp') xSupp(); else if (v === 'suppd') xSuppDetail(X.suppName); else if (v === 'pnl') xPnl(); else if (v === 'pnld') xPnlSite(X.pnlSite);
   else if (v === 'letters') xLetters(); else if (v === 'ltrd') xLtrDetail(X.ltrId); else if (v === 'ltrnew') xLtrMenu(); else if (v === 'brec') xBankRec(); else if (v === 'srec') xSuppRec();
   else if (v === 'miss') xMiss(); else if (v === 'sum') { if (was !== 'sum') { X.sum = {}; X.sumDate = today(); } xSum(); }
@@ -3814,7 +3814,9 @@ function xProjReports(code, reps){
     ${(() => { const M = xMrs().filter(m => m.site === code), op = M.filter(xMrOpen);
       return `<button class="x-it" data-xmrsitego="${esc(code)}" style="margin-top:10px"><span class="ic tr">MR</span><span class="t"><b>Material requests${op.length ? ' · ' + op.length + ' open' : ''}</b><small>${op.length ? esc(op.slice(0, 2).map(m => m.no.split('/').pop() + ' ' + m.status).join(' · ')) : 'Ask for material – the MD approves, then record the delivery'}</small></span></button>`; })()}
     ${(() => { const S = xSns().filter(s => s.site === code), op = S.filter(xSnOpen).length;
-      return `<button class="x-it" data-xsns="${esc(code)}" style="margin-top:8px"><span class="ic">SN</span><span class="t"><b>Snag list${op ? ' · ' + op + ' open' : ''}</b><small>${S.length ? S.filter(s => s.status === 'Fixed').length + ' fixed, waiting to be checked · ' + S.filter(s => s.status === 'Closed').length + ' closed' : 'Defects with photos – who fixes it, by when'}</small></span></button>`; })()}
+      const ph = xPhAll(code), last = ph[0];
+      return `<button class="x-it" data-xpht="${esc(code)}" style="margin-top:8px">${last ? `<img src="${esc(xPhSrc(last, 120))}" alt="" style="width:44px;height:44px;object-fit:cover;border-radius:10px;flex:none">` : '<span class="ic in">PH</span>'}<span class="t"><b>Photo timeline${ph.length ? ' · ' + ph.length + ' photos' : ''}</b><small>${last ? 'Latest ' + dmy(last.date) + ' · make a progress photo report' : 'Site photos from daily reports and snags, by day'}</small></span></button>
+      <button class="x-it" data-xsns="${esc(code)}" style="margin-top:8px"><span class="ic">SN</span><span class="t"><b>Snag list${op ? ' · ' + op + ' open' : ''}</b><small>${S.length ? S.filter(s => s.status === 'Fixed').length + ' fixed, waiting to be checked · ' + S.filter(s => s.status === 'Closed').length + ' closed' : 'Defects with photos – who fixes it, by when'}</small></span></button>`; })()}
     <div class="x-stats" style="margin-top:10px"><div><b>${reps.length}</b><small>Reports</small></div><div><b>${mon.length}</b><small>This month</small></div><div><b>${mon.reduce((n, r) => n + xRepMen(r), 0)}</b><small>Man-days this month</small></div></div>
     <div class="x-list" style="margin-top:10px">${reps.slice(0, 60).map(r => { const w = (r.work || []).map(x => x.text).filter(Boolean), ph = (r.photos || []).filter(p => p.id || p.src).length;
       return `<button class="x-it" data-xdsropen="${esc(r.id)}"><span class="ic in">${esc(String(r.date).slice(8, 10))}</span>
@@ -4412,6 +4414,72 @@ function xDxPrint(){
 function xDxText(){
   const L = xDxDue(90); if (!L.length) return '*Al Tarwi – documents*\nNothing expires in the next 90 days.';
   return ['*Al Tarwi – documents to renew*', ...L.map(x => `${xDxLeft(x) < 0 ? '🔴' : xDxLeft(x) <= x.remind ? '🟠' : '🟢'} ${x.name}${x.owner ? ' – ' + x.owner : ''}: ${dmy(x.expiry)} (${xDxWhen(x)})`)].join('\n');
+}
+/* ---------- Photo timeline: every site photo of a project (daily reports + snags), by day → progress photo report ---------- */
+function xPhAll(code){
+  const out = [], seen = new Set(), add = (p, o) => { if (!p || !(p.id || p.src)) return; const k = p.id || xPhHash(p.src) + o.date; if (seen.has(k)) return; seen.add(k); out.push(Object.assign({ id: p.id || '', src: p.id ? '' : p.src, cap: p.cap || '' }, o)); };
+  xAllReports().filter(r => normSite(r.site) === code).forEach(r => (r.photos || []).forEach(p => add(p, { date: r.date, kind: 'rep', who: r.eng || '' })));
+  xSns().filter(s => s.site === code && s.status !== 'Cancelled').forEach(s => {
+    (s.data.photos || []).forEach(p => add(p, { date: s.date, kind: 'snag', who: s.by, cap: 'Snag ' + s.no.split('/').pop() + (s.loc ? ' · ' + s.loc : '') + ': ' + s.desc }));
+    (s.data.fixPhotos || []).forEach(p => add(p, { date: String(s.data.fixAt || s.date).slice(0, 10), kind: 'snag', who: s.data.fixBy || '', cap: 'Fixed ' + s.no.split('/').pop() + ': ' + s.desc })); });
+  return out.sort((a, b) => b.date.localeCompare(a.date));
+}
+const xPhSrc = (p, w) => p.id ? thumb(p, w || 400) : p.src;
+const xPhHash = s => { let h = 0; s = String(s || ''); for (let i = 0; i < s.length; i += Math.max(1, s.length >> 12)) h = (h * 31 + s.charCodeAt(i)) | 0; return s.length + ':' + h; };   // photo not uploaded yet (kept on the phone)
+const xPhKey = p => p.id || p.date + '|' + xPhHash(p.src);
+function xPhList(){
+  X.view = 'pht'; const code = X.phSite, F = X.phF || (X.phF = { kind: '', month: '' }), sel = X.phSel;
+  const all = xPhAll(code), months = [...new Set(all.map(p => p.date.slice(0, 7)))];
+  const L = all.filter(p => (!F.kind || p.kind === F.kind) && (!F.month || p.date.slice(0, 7) === F.month)); X.phShown = L;
+  const days = {}; L.forEach((p, i) => { (days[p.date] = days[p.date] || []).push(i); });
+  const chip = (k, l) => `<button class="btn ${F.kind === k ? '' : 'sec'}" data-xphk="${k}" style="flex:1;padding:8px 4px;font-size:13px">${l}</button>`;
+  xMain().innerHTML = `<button class="linkbtn" data-xsitep="${esc(code)}" style="margin-bottom:8px">‹ ${esc(code)}${(xSite(code) || {}).client ? ' · ' + esc(xSite(code).client) : ''}</button>
+    <div style="display:flex;gap:6px;margin-bottom:8px">${chip('', 'All · ' + all.length)}${chip('rep', 'Daily reports')}${chip('snag', 'Snags')}</div>
+    <select data-xphm aria-label="Month" style="margin-bottom:10px"><option value="">All months</option>${months.map(m => `<option value="${m}"${m === F.month ? ' selected' : ''}>${new Date(m + '-01T00:00').toLocaleString('en-GB', { month: 'long', year: 'numeric' })} · ${all.filter(p => p.date.startsWith(m)).length}</option>`).join('')}</select>
+    ${sel ? `<div class="card" style="position:sticky;top:0;z-index:3;border:2px solid var(--brand,#1D7FD1)"><div class="body" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <b style="flex:1">${sel.size} selected <small class="hint">(up to 24)</small></b><button class="btn sec" data-xphselend>Cancel</button><button class="btn" data-xphreport${sel.size ? '' : ' disabled'}>Make photo report</button>
+        <textarea data-xphnote rows="2" placeholder="Note for the report (optional) – e.g. Ground floor slab cast, block work started" aria-label="Note for the photo report" style="width:100%;margin:0">${esc(X.phNote || '')}</textarea></div></div>`
+      : (L.length ? `<button class="btn" data-xphsel style="width:100%;margin-bottom:10px">Select photos for a report</button>` : '')}
+    ${Object.keys(days).map(d => `<div class="x-day" style="display:flex;justify-content:space-between;align-items:center"><span>${new Date(d + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short' })} ${dmy(d)} · ${days[d].length}</span>${sel ? `<button class="linkbtn" data-xphday="${d}">Select day</button>` : ''}</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(30%,140px),1fr));gap:6px;margin-bottom:12px">${days[d].map(i => { const p = L[i], on = sel && sel.has(xPhKey(p));
+        return `<button data-xphi="${i}" aria-label="${esc(p.cap || 'Photo ' + dmy(p.date))}" style="position:relative;padding:0;border:${on ? '3px solid var(--brand,#1D7FD1)' : '0'};border-radius:10px;overflow:hidden;aspect-ratio:1;background:#e8edf4;cursor:pointer">
+          <img src="${esc(xPhSrc(p, 300))}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block">
+          ${p.kind === 'snag' ? '<span style="position:absolute;left:4px;top:4px;background:#c0392b;color:#fff;font-size:10px;border-radius:4px;padding:0 4px">SNAG</span>' : ''}
+          ${on ? '<span style="position:absolute;right:4px;top:4px;background:var(--brand,#1D7FD1);color:#fff;border-radius:50%;width:22px;height:22px;display:grid;place-items:center;font-size:13px">✓</span>' : ''}</button>`; }).join('')}</div>`).join('')
+      || '<div class="empty">No photos yet. Photos added in the Daily Site Report and in snags appear here.</div>'}`;
+}
+/* full-screen viewer: swipe-free next / previous buttons, caption, open original */
+function xPhView(i){
+  const L = X.phShown || [], p = L[i]; if (!p) return; X.phIdx = i;
+  let v = $('x-phv'); if (!v) { v = document.createElement('div'); v.id = 'x-phv'; document.body.appendChild(v); }
+  v.setAttribute('role', 'dialog'); v.setAttribute('aria-label', 'Photo');
+  v.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(10,14,25,.94);display:flex;flex-direction:column;color:#fff';
+  v.innerHTML = `<div style="display:flex;align-items:center;gap:8px;padding:10px 12px"><b style="flex:1">${dmy(p.date)} · ${i + 1} of ${L.length}</b>
+      ${p.id ? `<a href="${esc(viewUrl(p))}" target="_blank" rel="noopener" style="color:#9cc9ff">Original</a>` : ''}<button data-xphv="x" aria-label="Close" style="background:none;border:0;color:#fff;font-size:28px;cursor:pointer">×</button></div>
+    <div style="flex:1;display:flex;align-items:center;justify-content:center;min-height:0;position:relative">
+      <img src="${esc(xPhSrc(p, 1600))}" alt="${esc(p.cap || '')}" style="max-width:100%;max-height:100%;object-fit:contain">
+      ${i > 0 ? '<button data-xphv="-1" aria-label="Previous photo" style="position:absolute;left:6px;top:50%;transform:translateY(-50%);background:rgba(255,255,255,.18);border:0;color:#fff;font-size:30px;width:44px;height:64px;border-radius:10px;cursor:pointer">‹</button>' : ''}
+      ${i < L.length - 1 ? '<button data-xphv="1" aria-label="Next photo" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:rgba(255,255,255,.18);border:0;color:#fff;font-size:30px;width:44px;height:64px;border-radius:10px;cursor:pointer">›</button>' : ''}</div>
+    <div style="padding:10px 14px 18px;font-size:14px">${esc(p.cap || '')}${p.who ? `<div style="opacity:.7;font-size:12px;margin-top:2px">${p.kind === 'snag' ? 'Snag list' : 'Daily report'} · ${esc(p.who)}</div>` : ''}</div>`;
+}
+function xPhClose(){ const v = $('x-phv'); if (v) v.remove(); }
+/* A4 progress photo report: 6 photos a page, with dates and captions */
+async function xPhReport(){
+  const code = X.phSite, s = xSite(code) || {}, all = xPhAll(code), keys = X.phSel || new Set();
+  const P = all.filter(p => keys.has(xPhKey(p))).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 24);
+  if (!P.length) return;
+  const ids = P.filter(p => p.id).map(p => p.id), pics = {};
+  if (ids.length) { toast('Preparing photos…'); const parts = []; for (let i = 0; i < ids.length; i += 6) parts.push(ids.slice(i, i + 6));
+    (await Promise.all(parts.map(x => server('weekPhotos', x, X.pin || dsrPin()).catch(() => ({}))))).forEach(g => Object.assign(pics, g || {})); }
+  const note = (X.phNote || '').trim(), sch = xSch(code), st = sch && sch.items && sch.items.length ? xSchStats(sch) : null;
+  const from = P[0].date, to = P[P.length - 1].date;
+  const body = `<div class="lh-grid"><div class="lh-card"><small>Project</small><b>${esc(s.project || code)}</b><div>${esc(s.client || '')}</div><div>${esc([s.plot ? 'Plot ' + s.plot : '', s.location].filter(Boolean).join(', '))}</div>${s.consultant ? `<div>Consultant: ${esc(s.consultant)}</div>` : ''}</div>
+      <div class="lh-card"><small>Photos</small><b>${P.length} photo${P.length > 1 ? 's' : ''}</b><div>${from === to ? dmy(from) : dmy(from) + ' to ' + dmy(to)}</div>${st ? `<div>Work done ${st.actual}% (planned ${st.plan}%)</div>` : ''}</div></div>
+    ${note ? `<div class="lh-words" style="font-weight:400;white-space:pre-wrap">${esc(note)}</div>` : ''}
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:4mm">${P.map(p => `<div style="break-inside:avoid;page-break-inside:avoid">
+      <img src="${esc(pics[p.id] || xPhSrc(p, 1000))}" alt="" style="width:100%;height:62mm;object-fit:cover;border-radius:2mm;display:block">
+      <div style="font-size:8.4pt;margin-top:1.2mm"><b>${dmy(p.date)}</b>${p.cap ? ' · ' + esc(p.cap) : ''}</div></div>`).join('')}</div>`;
+  lhPrint('PROGRESS PHOTOS', [['Project', esc(code)], ['Period', from === to ? dmy(from) : dmy(from).slice(0, 5) + ' – ' + dmy(to)], ['Photos', String(P.length)]], body);
 }
 /* Money: client documents, payments, costs, expenses (admin / MD) */
 function xProjMoney(code){
@@ -5876,6 +5944,18 @@ $('exp').addEventListener('click', async e => {
   if (D.xweek) { X.siteCode = D.xweek; X.wkMon = xWkMon(today()); return xGo('weekly'); }
   if (D.xwkmove) { X.wkMon = xAddDays(X.wkMon, +D.xwkmove); if (X.wkMon > xWkMon(today())) X.wkMon = xWkMon(today()); xWeekly(X.siteCode); return; }
   if ('xwkprint' in D) { b.disabled = true; try { await xWkPrint(X.siteCode); } finally { b.disabled = false; } return; }
+  /* photo timeline */
+  if (D.xpht) { X.phSite = D.xpht; X.phF = { kind: '', month: '' }; X.phSel = null; X.phNote = ''; return xGo('pht'); }
+  if (D.xphk != null && 'xphk' in D) { X.phF.kind = D.xphk; xPhList(); return; }
+  if ('xphsel' in D) { X.phSel = new Set(); xPhList(); return; }
+  if ('xphselend' in D) { X.phSel = null; xPhList(); return; }
+  if (D.xphday && X.phSel) { const L = X.phShown.filter(p => p.date === D.xphday), all = L.every(p => X.phSel.has(xPhKey(p)));
+    L.forEach(p => { if (all) X.phSel.delete(xPhKey(p)); else if (X.phSel.size < 24) X.phSel.add(xPhKey(p)); }); if (!all && L.some(p => !X.phSel.has(xPhKey(p)))) toast('Up to 24 photos in one report'); xPhList(); return; }
+  if (D.xphi != null && 'xphi' in D) { const p = X.phShown[+D.xphi]; if (!p) return;
+    if (X.phSel) { const k = xPhKey(p); if (X.phSel.has(k)) X.phSel.delete(k); else if (X.phSel.size >= 24) { toast('Up to 24 photos in one report'); return; } else X.phSel.add(k);
+      const y = $('exp').scrollTop; xPhList(); $('exp').scrollTop = y; return; }
+    xPhView(+D.xphi); return; }
+  if ('xphreport' in D) { b.disabled = true; try { await xPhReport(); } finally { b.disabled = false; } return; }
   /* document expiry */
   if ('xdxs' in D) { X.dxGroup = ''; X.dxQ = ''; return xGo('dxs'); }
   if ('xdxg' in D) { X.dxGroup = D.xdxg; xDxList(); return; }
@@ -6084,6 +6164,8 @@ $('exp').addEventListener('click', async e => {
 $('exp').addEventListener('input', e => {
   const t = e.target;
   if ('xwknote' in t.dataset && X.siteCode && X.wkMon) { keep(xWkNoteKey(X.siteCode, X.wkMon), t.value); return; }
+  if ('xphnote' in t.dataset) { X.phNote = t.value; return; }
+  if ('xphm' in t.dataset) { X.phF.month = t.value; xPhList(); return; }
   if (t.dataset.xdx && X.dxf) { const k = t.dataset.xdx, f = X.dxf, prevType = f.type; f[k] = t.value;
     if (k === 'type') { if (!f.name || f.name === prevType) f.name = t.value; const g = xDxGroup(t.value); if (g !== xDxGroup(prevType)) f.owner = g === 'Company' ? 'Al Tarwi Building Contracting' : ''; xDxForm(); }
     return; }
@@ -6191,6 +6273,9 @@ $('exp').addEventListener('change', e => {
     if (xSupplierFill(X.f)) toast('Filled from the last bill of ' + X.f.party);
     if (!X.f.party) X.f.onAcct = false; xForm(); }
 });
+/* photo viewer (sits over everything): close / previous / next, keyboard too */
+document.addEventListener('click', e => { const b = e.target.closest('[data-xphv]'); if (!b) return; const a = b.dataset.xphv; if (a === 'x') xPhClose(); else xPhView((X.phIdx || 0) + (+a)); });
+document.addEventListener('keydown', e => { if (!$('x-phv')) return; if (e.key === 'Escape') xPhClose(); else if (e.key === 'ArrowLeft' && X.phIdx > 0) xPhView(X.phIdx - 1); else if (e.key === 'ArrowRight' && X.phIdx < (X.phShown || []).length - 1) xPhView(X.phIdx + 1); });
 $('exp').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'x-pin') $('x-go').click(); if (e.key === 'Enter' && e.target.id === 'x-hq') { e.preventDefault(); xHomeSearch(); } });
 /* QR / link "…/#v=PCV-2026-0001" opens that voucher (after the PIN) */
 { const v = decodeURIComponent((location.hash.match(/^#v=([\w-]+)/) || [])[1] || '');
