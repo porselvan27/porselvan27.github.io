@@ -910,7 +910,7 @@ button.x-bk{text-align:left;border:0;cursor:pointer;font:inherit;color:inherit}
   <div class="acts"><button class="btn sec" id="pdf-print">Print from this screen</button><button class="btn sec" id="pdf-close">Close</button></div>
 </div></div>
 <div id="sheet"></div>
-<div id="docbar" hidden><button class="btn ok" id="doc-wa">Share on WhatsApp</button><button class="btn sec" id="doc-print">Print / PDF</button><button class="btn sec" id="doc-close">Close</button></div>
+<div id="docbar" hidden><button class="btn sec" id="doc-sign" hidden>Sign &amp; stamp</button><button class="btn ok" id="doc-wa">Share on WhatsApp</button><button class="btn sec" id="doc-print">Print / PDF</button><button class="btn sec" id="doc-close">Close</button></div>
 
 <script>
 /* in its own block so it can also report a syntax error in the main script */
@@ -2065,8 +2065,46 @@ function xAcct(){
       ${xIsAdmin() ? `<button class="btn sec" data-xntdaily style="width:100%;margin-top:8px">Check cheques &amp; documents now</button><p class="hint" style="margin:4px 0 0">This check runs by itself every morning at 7. It sends only on reminder days.</p>` : ''}
     </div></div>
     <div class="card" style="margin-top:10px"><h2>PHONE POP-UPS</h2><div class="body" id="x-pushbox">${xPushBox()}</div></div>
+    ${xIsAdmin() ? `<div class="card" style="margin-top:10px"><h2>SIGNATURES &amp; STAMP</h2><div class="body">
+      <p class="hint" style="margin-top:0">Used by the <b>Sign &amp; stamp</b> button on printouts (admin / MD only). Kept private on Google Drive – never inside the public app. A photo on white paper works: the paper is removed automatically.</p>
+      ${[['selvan', 'Porselvan Sanmugam – signature', 'Company boxes and "Approved by"'], ['stamp', 'Company stamp', 'Next to your signature'], ['ajmal', 'Ajmal Mannarayil – signature', '"Prepared by" boxes']].map(([k, l, w]) => {
+        const have = X.d.sign && X.d.sign[k];
+        return `<div class="x-vrow" style="align-items:center"><span><b>${l}</b><br><small class="hint">${w} · ${have ? '<span style="color:var(--ok)">✓ saved</span>' : 'not set'}</small></span>
+          <span style="display:flex;gap:6px"><button class="btn sec" data-xsignup="${k}" style="padding:6px 10px">${have ? 'Replace' : 'Upload'}</button>${have ? `<button class="btn sec" data-xsigndel="${k}" style="padding:6px 10px;color:var(--danger)">Remove</button>` : ''}</span></div>`; }).join('')}
+      ${X.signPreview ? `<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:10px;background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/16px 16px;padding:8px;border-radius:8px">${X.signPreview.map(u => `<img src="${u}" alt="" style="max-height:70px;max-width:45%">`).join('')}</div>
+        <p class="hint" style="margin:4px 0 0">Preview of the last upload (checks = see-through).</p>` : ''}
+    </div></div>` : ''}
     <button class="btn sec" data-xsignout style="width:100%;margin-top:14px;color:var(--danger)">Sign out of Expenses on this phone</button>`;
 }
+/* signature / stamp photo → see-through PNG: paper removed (light, grey-ish pixels), ink kept (dark or coloured), trimmed and made smaller */
+async function xSignClean(file, kind){
+  const url = URL.createObjectURL(file), im = new Image();
+  try { await new Promise((ok, bad) => { im.onload = ok; im.onerror = () => bad(new Error('Could not open that picture')); im.src = url; });
+    const sc = Math.min(1, 1600 / Math.max(im.width, im.height)), w = Math.round(im.width * sc), h = Math.round(im.height * sc);
+    const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.drawImage(im, 0, 0, w, h);
+    const D = g.getImageData(0, 0, w, h), p = D.data; let x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i += 4) {
+      const r = p[i], gg = p[i + 1], b = p[i + 2], L = 0.299 * r + 0.587 * gg + 0.114 * b, sat = Math.max(r, gg, b) - Math.min(r, gg, b);
+      let a = Math.max(0, Math.min(1, (205 - L) / 70));                 // dark ink → solid
+      a = Math.max(a, Math.max(0, Math.min(1, (sat - 30) / 60)));       // blue / coloured ink → solid, grey paper → clear
+      if (p[i + 3] < 10) a = 0;
+      p[i + 3] = Math.round(a * 255);
+      if (a > 0.2) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
+    if (x1 < 0) throw new Error('No ink found in that picture');
+    g.putImageData(D, 0, 0);
+    const pad = 8; x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(w - 1, x1 + pad); y1 = Math.min(h - 1, y1 + pad);
+    const cw = x1 - x0 + 1, ch = y1 - y0 + 1, s2 = Math.min(1, (kind === 'stamp' ? 520 : 640) / Math.max(cw, ch));
+    const o = document.createElement('canvas'); o.width = Math.round(cw * s2); o.height = Math.round(ch * s2);
+    o.getContext('2d').drawImage(c, x0, y0, cw, ch, 0, 0, o.width, o.height);
+    return o.toDataURL('image/png');
+  } finally { URL.revokeObjectURL(url); }
+}
+const xSignIn = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', hidden: true }); document.body.appendChild(xSignIn);
+xSignIn.onchange = async () => { const f = xSignIn.files[0], kind = X.signKind; xSignIn.value = ''; if (!f || !kind) return;
+  toast('Cleaning and saving the picture…');
+  try { const png = await xSignClean(f, kind); X.d = await server('expSaveSign', kind, png, X.pin); keep('exp.cache', X.d); X.signCache = null;
+    X.signPreview = [png]; toast('Saved'); if (X.view === 'acct') xAcct(); }
+  catch (er) { toast(errText(er)); } };
 /* ---------- phone pop-ups (OneSignal, only in the phone app from porselvan27.github.io): this phone is linked to the person signed in ---------- */
 const xPushId = name => 'u_' + String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
 const xIsIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent);
@@ -3088,7 +3126,7 @@ async function docOut(name, kind){
   [...sh.childNodes].filter(n => n.nodeName !== 'STYLE' && n !== page).forEach(n => inner.appendChild(n)); sh.appendChild(page);
   Object.assign(DOC, { name: String(name || 'Document').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim(), kind, pdf: null });
   document.body.classList.add('docview'); $('docbar').hidden = false; $('doc-wa').disabled = false; $('doc-wa').textContent = 'Share on WhatsApp';
-  docFit(); sh.scrollTop = 0;
+  docFit(); sh.scrollTop = 0; try { xSignSync(); } catch (e) {}
   DOC.pdf = docMakePdf().catch(e => { DOC.pdf = null; throw e; });     // make the PDF in the background so Share is instant
   DOC.pdf.catch(() => {});
 }
@@ -3126,6 +3164,52 @@ async function docShare(){
   } catch (e) { b.textContent = 'Share on WhatsApp'; b.disabled = false; toast(errText(e)); }
 }
 function docClose(){ document.body.classList.remove('docview'); $('docbar').hidden = true; $('sheet').innerHTML = ''; DOC.pdf = null; }
+/* ---------- Sign & stamp: put the saved signatures + company stamp into the signature boxes of the open document ---------- */
+const XSIGN_NAME = { selvan: 'Porselvan Sanmugam', ajmal: 'Ajmal Mannarayil' };
+// who signs which box: company / approval boxes → Porselvan + stamp; "Prepared by" → Ajmal; checked-by and the other party's boxes stay blank
+function xSignWho(label){
+  const l = String(label || '').toLowerCase().trim();
+  if (/receiver|received|supplier|consultant|owner|client|confirmed|acceptance|requested|checked/.test(l)) return '';
+  if (/contractor|for al tarwi|approved/.test(l)) return 'selvan';
+  if (/^prepared by/.test(l)) return 'ajmal';
+  return '';
+}
+function xSignBoxes(){ return [...$('sheet').querySelectorAll('.lh-sig > div, .sig > div')]; }
+function xSignBoxLabel(d){ for (const n of d.childNodes) if (n.nodeType === 3 && n.textContent.trim()) return n.textContent.trim(); return d.textContent.trim(); }
+function xSignSync(){   // show the button only for admin / MD, on a document with boxes we can sign, when pictures are saved
+  const b = $('doc-sign'); if (!b) return;
+  const can = typeof X !== 'undefined' && X.d && X.d.sign && xCanApprove() && (X.d.sign.selvan || X.d.sign.ajmal) && xSignBoxes().some(d => xSignWho(xSignBoxLabel(d)));
+  b.hidden = !can; b.textContent = $('sheet').querySelector('.sg-on') ? 'Remove signatures' : 'Sign & stamp'; b.disabled = false;
+}
+async function xSignDoc(){
+  const b = $('doc-sign'), sheet = $('sheet');
+  if (sheet.querySelector('.sg-on')) {                      // remove again
+    sheet.querySelectorAll('.sg-on').forEach(e => e.remove()); sheet.querySelectorAll('[data-sgname]').forEach(s => { s.textContent = s.dataset.sgname; s.removeAttribute('data-sgname'); });
+    DOC.pdf = docMakePdf().catch(e => { DOC.pdf = null; throw e; }); DOC.pdf.catch(() => {}); xSignSync(); return; }
+  b.disabled = true; b.textContent = 'Signing…';
+  try {
+    const img = X.signCache || (X.signCache = await server('expSignImgs', DOC.name, X.pin));
+    let n = 0;
+    const me = String(X.d.user.name || '').toLowerCase();
+    // never sign over another person: a box that already names someone else (the engineer who entered it, another approver) stays as it is
+    const okName = (who, d) => { const sm = d.querySelector('small'), t = (sm ? sm.textContent : '').trim().toLowerCase();
+      if (!t || /name|signature|al tarwi building contracting/.test(t) || t === me || (me && me.split(' ')[0] === t.split(' ')[0])) return true;
+      return who === 'ajmal' ? /ajmal/.test(t) : /selvan|porselvan/.test(t); };
+    xSignBoxes().forEach(d => { const who = xSignWho(xSignBoxLabel(d)); if (!who || !img[who] || !okName(who, d)) return;
+      d.style.position = 'relative';
+      const stamp = who === 'selvan' && img.stamp ? `<img src="${img.stamp}" alt="" style="height:24mm;width:auto;opacity:.9;margin-left:-6mm;transform:rotate(-8deg)">` : '';
+      d.insertAdjacentHTML('afterbegin', `<span class="sg-on" style="position:absolute;left:0;right:0;bottom:calc(100% - 3mm);display:flex;justify-content:center;align-items:flex-end;pointer-events:none;z-index:3">
+        <img src="${img[who]}" alt="" style="max-height:15mm;max-width:44mm;width:auto">${stamp}</span>`);
+      const sm = d.querySelector('small'); if (sm && XSIGN_NAME[who] && !/al tarwi building contracting/i.test(sm.textContent)) { sm.dataset.sgname = sm.textContent; sm.textContent = XSIGN_NAME[who]; }
+      n++; });
+    if (!n) { toast('No signature box to sign on this document'); xSignSync(); return; }
+    await waitImages(sheet);
+    DOC.pdf = docMakePdf().catch(e => { DOC.pdf = null; throw e; }); DOC.pdf.catch(() => {});
+    toast('Signed & stamped (' + n + ' box' + (n > 1 ? 'es' : '') + ') – share or print now');
+  } catch (er) { toast(errText(er)); }
+  xSignSync();
+}
+$('doc-sign').onclick = xSignDoc;
 $('doc-wa').onclick = docShare;
 $('doc-print').onclick = () => print();
 $('doc-close').onclick = docClose;
@@ -5791,6 +5875,7 @@ $('exp').addEventListener('click', async e => {
   if (b.id === 'x-user') { X.nf = null; xGo('acct'); return; }
   if ('xsignout' in D) { if (await ask(`Signed in as ${X.d.user.name} (${X.d.user.role}). Sign out of Expenses on this phone?`, 'Sign out')) {
     try { if (window.XPUSH) window.XPUSH.logout(); } catch (e) {}                       // this phone stops getting that person's pop-ups
+    X.signCache = null; X.signPreview = null;
     X.pin = ''; X.d = null; keep('exp.pin', ''); keep('exp.cache', null); xPiForget(); xLogin(); } return; }
   if ('xpushon' in D) { if (!window.XPUSH) { toast('Not ready yet – check the internet and try again'); return; }
     b.disabled = true; b.textContent = 'Asking the phone…';
@@ -5802,6 +5887,9 @@ $('exp').addEventListener('click', async e => {
     catch (er) { lg('error: ' + errText(er)); window.XPUSH_ERR = errText(er); toast('Could not turn on pop-ups: ' + errText(er)); }
     setTimeout(() => { if ($('x-pushbox')) $('x-pushbox').innerHTML = xPushBox(); }, 800);
     setTimeout(() => { if ($('x-pushbox')) $('x-pushbox').innerHTML = xPushBox(); }, 6000); return; }
+  if (D.xsignup) { X.signKind = D.xsignup; xSignIn.click(); return; }
+  if (D.xsigndel) { if (!await ask('Remove this picture? Documents can no longer be signed with it until you upload it again.', 'Remove')) return;
+    try { X.d = await server('expSaveSign', D.xsigndel, '', X.pin); keep('exp.cache', X.d); X.signCache = null; X.signPreview = null; toast('Removed'); xAcct(); } catch (er) { toast(errText(er)); } return; }
   if ('xntdaily' in D) { b.disabled = true; b.textContent = 'Checking…';
     try { const r = await server('expTestDailyAlerts', X.pin);
       toast(r.cheques || r.documents ? 'Sent: ' + [r.cheques ? r.cheques + ' cheque' + (r.cheques > 1 ? 's' : '') : '', r.documents ? r.documents + ' document' + (r.documents > 1 ? 's' : '') : ''].filter(Boolean).join(' + ') + ' – check email / pop-ups'
