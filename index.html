@@ -1959,7 +1959,7 @@ const xMain = () => $('x-main');
 /* screen history inside Expenses / Projects (pages only; a detail or form screen goes back to the page it was opened from) */
 function xPush(v){
   if (X.restoring || !XVIEWS.has(v)) return;
-  const top = X.stack[X.stack.length - 1], e = { v, code: X.siteCode, supp: X.suppName, pnl: X.pnlSite, ltr: X.ltrId };
+  const top = X.stack[X.stack.length - 1], e = { v, code: X.siteCode, supp: X.suppName, pnl: X.pnlSite, ltr: X.ltrId, mr: X.mrId };
   if (top && top.v === v && (v !== 'site' || top.code === X.siteCode)) X.stack[X.stack.length - 1] = e; else X.stack.push(e);
   if (X.stack.length > 40) X.stack.shift();
 }
@@ -1968,7 +1968,7 @@ function xBack(){
   if (top && top.v === cur && (cur !== 'site' || top.code === X.siteCode)) { st.pop(); top = st[st.length - 1]; }
   if (!top) return false;
   X.f = null; X.df = null; X.actf = null;
-  Object.assign(X, { siteCode: top.code, suppName: top.supp, pnlSite: top.pnl, ltrId: top.ltr });
+  Object.assign(X, { siteCode: top.code, suppName: top.supp, pnlSite: top.pnl, ltrId: top.ltr, mrId: top.mr }); X.mf = null; X.mrAct = null;
   X.restoring = true; try { xGo(top.v); } finally { X.restoring = false; }
   return true;
 }
@@ -1981,8 +1981,8 @@ function openExp(){
   xLoad();
 }
 /* screens xGo can draw by itself (lists and pages). Forms and detail screens are left alone when fresh data arrives. */
-const XVIEWS = new Set(['home', 'list', 'appr', 'count', 'adv', 'reimb', 'cost', 'budget', 'veh', 'bank', 'chq', 'docs', 'sites', 'new', 'site', 'supp', 'suppd', 'pnl', 'pnld', 'letters', 'ltrd', 'ltrnew', 'brec', 'srec', 'miss', 'sum', 'paysch', 'weekly']);
-const XPROJ = new Set(['sites', 'site', 'sitef', 'actf', 'paysch', 'weekly']);
+const XVIEWS = new Set(['home', 'list', 'appr', 'count', 'adv', 'reimb', 'cost', 'budget', 'veh', 'bank', 'chq', 'docs', 'sites', 'new', 'site', 'supp', 'suppd', 'pnl', 'pnld', 'letters', 'ltrd', 'ltrnew', 'brec', 'srec', 'miss', 'sum', 'paysch', 'weekly', 'mrs', 'mrd']);
+const XPROJ = new Set(['sites', 'site', 'sitef', 'actf', 'paysch', 'weekly', 'mrs', 'mrd', 'mrf']);
 function xLoad(){
   return server('expAll', X.pin).then(d => { X.d = d; keep('exp.cache', d);
       const v = X.view;
@@ -2019,7 +2019,7 @@ function xGo(v){
   else if (v === 'count') xCount(); else if (v === 'adv') xAdv(); else if (v === 'reimb') xReimb();
   else if (v === 'cost') xCost(); else if (v === 'budget') xBudget(); else if (v === 'veh') xVeh();
   else if (v === 'bank') { if (was !== 'bank' && was !== 'detail' && was !== 'chqd') X.bankSel = ''; xBank(); } else if (v === 'chq') xChq();
-  else if (v === 'docs') xDocs(); else if (v === 'sites') xSites(); else if (v === 'new') xNewMenu(); else if (v === 'site') xSitePage(X.siteCode); else if (v === 'paysch') xPaySch(X.siteCode); else if (v === 'weekly') xWeekly(X.siteCode);
+  else if (v === 'docs') xDocs(); else if (v === 'sites') xSites(); else if (v === 'new') xNewMenu(); else if (v === 'site') xSitePage(X.siteCode); else if (v === 'paysch') xPaySch(X.siteCode); else if (v === 'weekly') xWeekly(X.siteCode); else if (v === 'mrs') xMrList(); else if (v === 'mrd') xMrDetail(X.mrId);
   else if (v === 'supp') xSupp(); else if (v === 'suppd') xSuppDetail(X.suppName); else if (v === 'pnl') xPnl(); else if (v === 'pnld') xPnlSite(X.pnlSite);
   else if (v === 'letters') xLetters(); else if (v === 'ltrd') xLtrDetail(X.ltrId); else if (v === 'ltrnew') xLtrMenu(); else if (v === 'brec') xBankRec(); else if (v === 'srec') xSuppRec();
   else if (v === 'miss') xMiss(); else if (v === 'sum') { if (was !== 'sum') { X.sum = {}; X.sumDate = today(); } xSum(); }
@@ -2110,7 +2110,9 @@ function xHome(){
         + sec('Projects', [
           tile('data-x="sites"', '--i-pin', 'Projects', d.sites.filter(s => s.status !== 'Completed').length + ' active · daily reports, letters, money'),
           (() => { const L = (d.letters || []).filter(l => l.status !== 'Cancelled'), open = L.filter(l => /Draft|Sent/.test(l.status)).length;
-            return tile('data-x="letters"', '--i-file', 'Letters & reports', L.length ? L.length + ' · ' + open + ' open · EOT, NCR, RFI…' : 'EOT claim, NCR, RFI, inspection, letters'); })()])
+            return tile('data-x="letters"', '--i-file', 'Letters & reports', L.length ? L.length + ' · ' + open + ' open · EOT, NCR, RFI…' : 'EOT claim, NCR, RFI, inspection, letters'); })(),
+          (() => { const M = xMrs(), ap = M.filter(m => m.status === 'Requested').length, op = M.filter(xMrOpen).length, late = M.filter(xMrLate).length;
+            return tile('data-xmrs="open"', '--i-grid', 'Material requests', M.length ? [op + ' open', ap ? ap + ' to approve' : '', late ? late + ' late' : ''].filter(Boolean).join(' · ') : 'Request → approve → deliver → bill'); })()])
         + sec(xSeesAll() ? 'Cash' : 'My cash', [
           xCanAdd() && box ? tile('data-xnew="TRANSFER"', '--i-arrow', 'Give cash', 'Hand cash to a colleague') : '',
           box ? tile('data-x="count"', '--i-check', 'Count cash', cnt ? 'Last ' + dmy(cnt.date) + (cnt.diff ? ' · diff ' + aed(cnt.diff) : ' · OK') : 'Not counted yet') : '',
@@ -2621,6 +2623,9 @@ async function xSave(){
     X.f = null; const rt = X.returnTo; X.returnTo = null;
     // a new entry: show it and open its voucher straight away (not inside a statement check, where several are added in a row)
     const added = !f.id && !rt ? X.d.txns.find(t => !before.has(t.id) && t.type === f.type && t.by === X.d.user.name) : null;
+    if (f.mrId) {                                         // bill entered from a material request: link it, back to the request
+      if (added) { try { X.d = await server('expMrAction', f.mrId, 'bill', { txId: added.id }, X.pin); keep('exp.cache', X.d); toast('Bill saved and linked'); } catch (er) { toast(errText(er)); } }
+      X.mrId = f.mrId; xGo('mrd'); return; }
     if (added && added.type === 'BILL') { xSuppDetail(added.party); return; }          // a bill: show the supplier's statement
     if (added) { X.view = 'list'; xDetail(added.id); xVoucher(added); return; }
     xGo(rt || 'home');
@@ -2700,6 +2705,9 @@ function xAlerts(){
     if (wait.length) a.push({ go: 'docs', t: `${wait.length} payment request${wait.length > 1 ? 's' : ''} need follow-up`,
       s: wait.slice(0, 3).map(x => x.no + (xDocState(x) === 'Approved' ? ' approved – make certificate' : ' no answer for ' + xAge(x.date) + ' days')).join(' · ') });
   }
+  const mrAp = xCanApprove() ? xMrs().filter(m => m.status === 'Requested') : [], mrLate = xMrs().filter(m => xMrLate(m) && (xSeesAll() || m.by === me));
+  if (mrAp.length) a.push({ mrs: 'appr', lvl: mrAp.some(m => xAge(m.date) >= 2) ? 'bad' : '', t: `${mrAp.length} material request${mrAp.length > 1 ? 's' : ''} to approve`, s: mrAp.slice(0, 3).map(m => m.site + ' ' + xMrSum(m).slice(0, 40)).join(' · ') });
+  if (mrLate.length) a.push({ mrs: 'open', lvl: 'bad', t: `${mrLate.length} material deliver${mrLate.length > 1 ? 'ies' : 'y'} late`, s: mrLate.slice(0, 3).map(m => m.no + ' needed ' + dmy(m.needBy)).join(' · ') });
   if (xSeesAll() && box && !/^TEST/i.test(box) && t0 >=(d.settings.goLive || '') && !(d.counts || []).some(c => c.box === box && c.date === t0))
     a.push({ go: 'count', t: 'Cash not counted today', s: 'Count ' + box + ' before you finish the day' });
   return a;
@@ -2725,7 +2733,7 @@ function xMyDay(){
   </div></div>`;
 }
 const xAlertsHtml = () => { const a = xAlerts(); return a.length ? `<div class="x-sec">Reminders</div><div class="x-al">${a.map(x =>
-  `<button class="${x.lvl || ''}" ${x.go ? `data-x="${x.go}"` : `data-xfs="${esc(x.fs)}"`}><b>${esc(x.t)}</b><small>${esc(x.s)}</small></button>`).join('')}</div>` : ''; };
+  `<button class="${x.lvl || ''}" ${x.mrs ? `data-xmrs="${x.mrs}"` : x.go ? `data-x="${x.go}"` : `data-xfs="${esc(x.fs)}"`}><b>${esc(x.t)}</b><small>${esc(x.s)}</small></button>`).join('')}</div>` : ''; };
 function xMiss(){
   const list = xMissing(), me = X.d.user.name;
   xMain().innerHTML = `<div class="x-tot"><span>${list.length} without receipt photo</span><span style="color:var(--danger)">AED ${aed(xSumAmt(list))}</span></div>
@@ -3791,6 +3799,8 @@ function xProjReports(code, reps){
   const dl = xDeliveries(code, 60), all = xSeesAll();
   return `<div class="x-big"><button class="in" data-xdsr="${esc(code)}">${reps[0] && reps[0].date === today() ? "Open today's report" : "+ Today's report"}<small>Labour, materials, stock, work, photos</small></button>
       <button class="out" data-xweek="${esc(code)}">Weekly report<small>Week summary · PDF · WhatsApp</small></button></div>
+    ${(() => { const M = xMrs().filter(m => m.site === code), op = M.filter(xMrOpen);
+      return `<button class="x-it" data-xmrsitego="${esc(code)}" style="margin-top:10px"><span class="ic tr">MR</span><span class="t"><b>Material requests${op.length ? ' · ' + op.length + ' open' : ''}</b><small>${op.length ? esc(op.slice(0, 2).map(m => m.no.split('/').pop() + ' ' + m.status).join(' · ')) : 'Ask for material – the MD approves, then record the delivery'}</small></span></button>`; })()}
     <div class="x-stats" style="margin-top:10px"><div><b>${reps.length}</b><small>Reports</small></div><div><b>${mon.length}</b><small>This month</small></div><div><b>${mon.reduce((n, r) => n + xRepMen(r), 0)}</b><small>Man-days this month</small></div></div>
     <div class="x-list" style="margin-top:10px">${reps.slice(0, 60).map(r => { const w = (r.work || []).map(x => x.text).filter(Boolean), ph = (r.photos || []).filter(p => p.id || p.src).length;
       return `<button class="x-it" data-xdsropen="${esc(r.id)}"><span class="ic in">${esc(String(r.date).slice(8, 10))}</span>
@@ -3907,6 +3917,151 @@ async function xWkPrint(code){
     ${pics.length ? `<div class="lh-sec">Site photos</div><div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:3mm">${pics.map(p => `<div style="break-inside:avoid"><img src="${esc(p.src)}" alt="" style="width:100%;height:42mm;object-fit:cover;border-radius:2mm;display:block"><div style="font-size:7.6pt;color:#5d6a7e;margin-top:1mm">${esc(p.cap)}</div></div>`).join('')}</div>` : ''}
     <div class="lh-sig" style="grid-template-columns:1fr 1fr"><div>Prepared by<small>${esc(W.engs[0] || 'Site Engineer')}</small></div><div>Checked by<small>Project Manager</small></div></div>`;
   lhPrint('WEEKLY SITE REPORT', [['Project', esc(code)], ['Week', dmy(W.mon).slice(0, 5) + ' – ' + dmy(W.sun)], ['Man-days', String(W.T.men)]], body, { name: 'Weekly Report ' + code + ' ' + dmy(W.mon) });
+}
+/* ---------- Material requests: engineer requests → MD approves (supplier, LPO, rates) → delivery → supplier bill ---------- */
+const XMR_UNITS = ['NOS', 'BAGS', 'TON', 'KG', 'CUM', 'SQM', 'LM', 'LTR', 'ROLL', 'BOX', 'SET', 'PCS', 'TRIP', 'LS'];
+const XMR_ST = { Requested: 'Pending', Approved: 'Waiting', 'Part delivered': 'Waiting', Delivered: 'Confirmed', Closed: 'Confirmed', Billed: 'Approved', Rejected: 'Rejected', Cancelled: 'Cancelled' };
+const xMrs = () => X.d.mrs || [];
+const xMr = id => xMrs().find(m => m.id === id);
+const xMrGot = m => { const it = (m.data || {}).items || []; return it.map((x, i) => ((m.data || {}).deliveries || []).reduce((a, d) => a + toNum((d.qty || [])[i]), 0)); };
+const xMrTotal = m => ((m.data || {}).items || []).reduce((a, it) => a + (it.rate != null && it.rate !== '' ? xr2(toNum(it.qty) * toNum(it.rate)) : 0), 0);
+const xMrPriced = m => ((m.data || {}).items || []).some(it => it.rate != null && it.rate !== '');
+const xMrOpen = m => /Requested|Approved|Part delivered/.test(m.status);
+const xMrLate = m => /Approved|Part delivered/.test(m.status) && m.needBy && m.needBy < today();
+const xMrSum = m => ((m.data || {}).items || []).map(it => `${it.qty} ${it.unit || ''} ${it.desc}`.replace(/\s+/g, ' ')).join(', ');
+function xMrRow(m){
+  return `<button class="x-it${m.status === 'Cancelled' ? ' cx' : ''}" data-xmro="${esc(m.id)}"><span class="ic tr">MR</span>
+    <span class="t"><b>${esc(m.no)} · ${esc(m.site)}</b><small>${esc(xMrSum(m).slice(0, 90))}</small><small>${esc(m.supplier ? m.supplier + ' · ' : '')}${dmy(m.date)}${m.needBy ? ' · needed ' + dmy(m.needBy) : ''} · ${esc(m.by)}</small>
+      <br><span class="x-st ${XMR_ST[m.status] || ''}">${esc(m.status)}</span>${xMrLate(m) ? ' <span class="x-st Rejected">Late</span>' : ''}</span>
+    ${xSeesAll() && xMrPriced(m) ? `<span class="a">${aed(xMrTotal(m))}</span>` : ''}</button>`;
+}
+function xMrList(){
+  X.view = 'mrs'; const F = X.mrFilt || (X.mrFilt = { st: 'open', site: X.mrSite || '' });
+  const all = xMrs().filter(m => (!F.site || m.site === F.site) && (F.st === 'all' || (F.st === 'open' ? xMrOpen(m) : F.st === 'appr' ? m.status === 'Requested' : F.st === 'bill' ? (/Delivered|Closed/.test(m.status) && !m.data.bill) : true)));
+  const sites = X.d.sites.filter(s => s.status !== 'Completed').map(s => s.code);
+  const tab = (k, l, n) => `<button class="btn ${F.st === k ? '' : 'sec'}" data-xmrst="${k}" style="flex:1;padding:8px 4px;font-size:13px">${l}${n != null ? ' (' + n + ')' : ''}</button>`;
+  const inSite = xMrs().filter(m => !F.site || m.site === F.site);
+  xMain().innerHTML = `${xCanAdd() ? `<div class="x-big"><button class="in" data-xmrnew="${esc(F.site)}">+ Request material<small>Engineer asks · MD approves · supplier delivers</small></button></div>` : ''}
+    <select data-xmrsite aria-label="Project" style="margin:10px 0">${['', ...sites].map(c => `<option value="${esc(c)}"${c === F.site ? ' selected' : ''}>${c ? esc(c) + ' · ' + esc((xSite(c) || {}).client || '') : 'All projects'}</option>`).join('')}</select>
+    <div style="display:flex;gap:6px;margin-bottom:10px">${tab('open', 'Open', inSite.filter(xMrOpen).length)}${tab('appr', 'To approve', inSite.filter(m => m.status === 'Requested').length)}${xSeesAll() ? tab('bill', 'No bill', inSite.filter(m => /Delivered|Closed/.test(m.status) && !m.data.bill).length) : ''}${tab('all', 'All')}</div>
+    <div class="x-list">${all.map(xMrRow).join('') || '<div class="empty">No material requests here.</div>'}</div>`;
+}
+function xMrForm(){
+  X.view = 'mrf'; const f = X.mf;
+  const mats = [...new Set([].concat(...(xAllReports().map(r => (r.stk || []).map(s => s.mat))), ...xMrs().map(m => (m.data.items || []).map(i => i.desc))).filter(Boolean).map(s => String(s).trim()))].sort();
+  xMain().innerHTML = `<div class="card"><div class="body">
+    <div class="hint">${f.id ? 'Change ' + esc(f.no) : 'New material request'}</div>
+    <div class="x-g2"><div><label for="xm-site">Project</label><select id="xm-site" data-xm="site"><option value="">Choose…</option>${X.d.sites.filter(s => s.status !== 'Completed' || s.code === f.site).map(s => `<option value="${esc(s.code)}"${s.code === f.site ? ' selected' : ''}>${esc(s.code)} · ${esc(s.client || '')}</option>`).join('')}</select></div>
+      <div><label for="xm-date">Date</label><input id="xm-date" type="date" data-xm="date" value="${esc(f.date)}"></div>
+      <div><label for="xm-need">Needed on site by</label><input id="xm-need" type="date" data-xm="needBy" value="${esc(f.needBy || '')}"></div></div>
+    <div class="x-sec">Materials</div>
+    <datalist id="xm-mats">${mats.map(m => `<option value="${esc(m)}">`).join('')}</datalist><datalist id="xm-units">${XMR_UNITS.map(u => `<option value="${u}">`).join('')}</datalist>
+    ${f.items.map((it, i) => `<div class="card" style="margin:0 0 8px;box-shadow:none;border:1px solid var(--line)"><div class="body" style="padding:10px">
+      <div style="display:flex;gap:6px;align-items:center"><b style="min-width:18px">${i + 1}.</b><input data-xmi="${i}|desc" list="xm-mats" value="${esc(it.desc)}" placeholder="Material, size, grade (e.g. Steel 16 mm)" aria-label="Material ${i + 1}" style="flex:1;margin:0">
+        ${f.items.length > 1 ? `<button class="linkbtn" data-xmidel="${i}" aria-label="Remove material ${i + 1}" style="color:var(--danger)">✕</button>` : ''}</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 2fr;gap:6px;margin-top:6px"><input data-xmi="${i}|qty" inputmode="decimal" value="${esc(it.qty)}" placeholder="Qty" aria-label="Quantity ${i + 1}" style="margin:0">
+        <input data-xmi="${i}|unit" list="xm-units" value="${esc(it.unit)}" placeholder="Unit" aria-label="Unit ${i + 1}" style="margin:0"><input data-xmi="${i}|note" value="${esc(it.note || '')}" placeholder="Note (brand, where to use…)" aria-label="Note ${i + 1}" style="margin:0"></div></div></div>`).join('')}
+    <button class="btn sec" data-xmiadd style="width:100%">+ Add another material</button>
+    <label for="xm-note" style="margin-top:12px">Note for the MD (optional)</label><textarea id="xm-note" data-xm="note" rows="2" placeholder="Why it is needed, preferred supplier…">${esc(f.note || '')}</textarea>
+    <p class="x-err" id="xm-err"></p></div></div>
+    <div class="x-save"><div><button class="btn sec" data-xmrback>Cancel</button><button class="btn" data-xmrsave>${f.id ? 'Save changes' : 'Send request'}</button></div></div>`;
+}
+function xMrDetail(id){
+  const m = xMr(id); if (!m) { xGo('mrs'); return; }
+  X.view = 'mrd'; X.mrId = id; const d = m.data || {}, items = d.items || [], got = xMrGot(m), A = X.mrAct && X.mrAct.id === id ? X.mrAct : null;
+  const approver = xCanApprove(), all = xSeesAll(), mine = m.by === X.d.user.name, priced = all && xMrPriced(m), canAdd = xCanAdd() || xIsAdmin();
+  const live = !/Cancelled|Rejected/.test(m.status);
+  // what the Daily Site Reports say arrived from this supplier since the request
+  const seen = m.supplier ? [].concat(...xAllReports().filter(r => normSite(r.site) === m.site && r.date >= m.date).map(r => (r.rec || []).filter(x => String(x.desc || '').trim() && xSameParty(x.party, m.supplier)).map(x => ({ date: r.date, desc: x.desc, qty: x.qty }))))
+    .sort((a, b) => a.date.localeCompare(b.date)) : [];
+  const bills = all && m.supplier && !d.bill ? X.d.txns.filter(t => (t.type === 'BILL' || t.type === 'EXPENSE') && xLiveTx(t) && xSameParty(t.party, m.supplier)
+    && (t.alloc === m.site || (t.splits || []).some(s => s.site === m.site)) && t.date >= xAddDays(m.date, -7) && !xMrs().some(o => o.data.bill && o.data.bill.id === t.id)) : [];
+  let panel = '';
+  if (A && A.mode === 'approve') panel = `<div class="card" style="border:2px solid var(--brand,#1D7FD1)"><div class="body"><b>Approve ${esc(m.no)}</b>
+      <label for="xma-sup">Supplier</label><input id="xma-sup" data-xma="supplier" list="xma-sups" value="${esc(A.supplier)}" placeholder="Who supplies it"><datalist id="xma-sups">${xSuppliers().map(s => `<option value="${esc(s.name)}">`).join('')}</datalist>
+      <label for="xma-lpo">LPO / order no. (optional)</label><input id="xma-lpo" data-xma="lpo" value="${esc(A.lpo)}" placeholder="e.g. ${esc(m.no.replace('/MR/', '/LPO/'))}">
+      <div class="x-sec">Quantity and rate (rate optional, AED excl. VAT)</div>
+      ${items.map((it, i) => `<div style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:6px;align-items:center;margin-bottom:6px"><small>${esc(it.desc)} <span class="hint">${esc(it.unit || '')}</span></small>
+        <input data-xmai="qtys|${i}" inputmode="decimal" value="${esc(A.qtys[i])}" aria-label="Approved quantity ${i + 1}" style="margin:0"><input data-xmai="rates|${i}" inputmode="decimal" value="${esc(A.rates[i])}" placeholder="Rate" aria-label="Rate ${i + 1}" style="margin:0"></div>`).join('')}
+      <div class="hint" id="xma-tot"></div>
+      <label for="xma-note">Note (optional)</label><input id="xma-note" data-xma="note" value="${esc(A.note)}">
+      <div class="x-ap-btns" style="grid-template-columns:1fr 1.4fr;margin-top:10px"><button class="btn sec" data-xmaclose>Back</button><button class="btn ok" data-xmago="approve">Approve</button></div></div></div>`;
+  else if (A && A.mode === 'deliver') panel = `<div class="card" style="border:2px solid var(--ok)"><div class="body"><b>Material received for ${esc(m.no)}</b>
+      <div class="x-g2"><div><label for="xma-date">Date received</label><input id="xma-date" type="date" data-xma="date" value="${esc(A.date)}"></div><div><label for="xma-dn">Delivery note no.</label><input id="xma-dn" data-xma="dn" value="${esc(A.dn)}"></div></div>
+      ${items.map((it, i) => `<div style="display:grid;grid-template-columns:2fr 1fr;gap:6px;align-items:center;margin-bottom:6px"><small>${esc(it.desc)}<br><span class="hint">ordered ${it.qty} ${esc(it.unit || '')} · received so far ${xr2(got[i])}</span></small>
+        <input data-xmai="qty|${i}" inputmode="decimal" value="${esc(A.qty[i])}" aria-label="Received now ${i + 1}" style="margin:0"></div>`).join('')}
+      ${seen.length ? `<p class="hint">Daily reports show from ${esc(m.supplier)}: ${seen.map(s => dmy(s.date).slice(0, 5) + ' ' + esc(s.qty || '') + ' ' + esc(s.desc)).join(' · ')}</p>` : ''}
+      <label for="xma-dnote">Note (optional)</label><input id="xma-dnote" data-xma="note" value="${esc(A.note)}" placeholder="Short / damaged / rejected…">
+      <div class="x-ap-btns" style="grid-template-columns:1fr 1.4fr;margin-top:10px"><button class="btn sec" data-xmaclose>Back</button><button class="btn ok" data-xmago="deliver">Save delivery</button></div></div></div>`;
+  else if (A && A.mode === 'bill') panel = `<div class="card" style="border:2px solid var(--brand,#1D7FD1)"><div class="body"><b>Link the supplier bill</b>
+      ${bills.length ? `<div class="x-list" style="margin-top:8px">${bills.map(t => `<button class="x-it" data-xmrbill="${esc(t.id)}"><span class="ic tr">${t.type === 'BILL' ? 'BL' : 'PV'}</span><span class="t"><b>${esc(t.voucher)} · ${esc(t.party)}</b><small>${dmy(t.date)}${t.ref ? ' · their no. ' + esc(t.ref) : ''} · ${esc(t.alloc)}</small></span><span class="a">${aed(t.amount)}</span></button>`).join('')}</div>`
+        : `<p class="hint">No bill from ${esc(m.supplier)} for ${esc(m.site)} yet.</p>`}
+      <div class="x-ap-btns" style="grid-template-columns:1fr 1.4fr;margin-top:10px"><button class="btn sec" data-xmaclose>Back</button><button class="btn" data-xmrnewbill>+ Enter the bill</button></div></div></div>`;
+  const tl = (d.hist || []).slice().reverse();
+  xMain().innerHTML = `<div class="card"><div class="body">
+      <div class="hint">${esc(m.no)} · Material request</div>
+      <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;margin:4px 0"><b style="font-size:18px">${esc(m.site)}${(xSite(m.site) || {}).client ? ' · ' + esc(xSite(m.site).client) : ''}</b></div>
+      <span class="x-st ${XMR_ST[m.status] || ''}">${esc(m.status)}</span>${xMrLate(m) ? ' <span class="x-st Rejected">Late – needed ' + dmy(m.needBy) + '</span>' : ''}
+      <dl class="x-dl" style="margin-top:12px"><dt>Requested</dt><dd>${dmy(m.date)} by ${esc(m.by)}</dd>${m.needBy ? `<dt>Needed by</dt><dd>${dmy(m.needBy)}</dd>` : ''}
+        ${m.supplier ? `<dt>Supplier</dt><dd>${esc(m.supplier)}</dd>` : ''}${d.lpo ? `<dt>LPO</dt><dd>${esc(d.lpo)}</dd>` : ''}${d.apBy ? `<dt>Approved</dt><dd>${esc(d.apBy)} · ${dmy(d.apAt)}${d.apNote ? ' · ' + esc(d.apNote) : ''}</dd>` : ''}
+        ${d.rejReason ? `<dt>Rejected because</dt><dd>${esc(d.rejReason)}</dd>` : ''}${d.note ? `<dt>Note</dt><dd>${esc(d.note)}</dd>` : ''}
+        ${d.bill ? `<dt>Bill</dt><dd>${esc(d.bill.voucher)} · AED ${aed(d.bill.amount)}${d.bill.ref ? ' · their no. ' + esc(d.bill.ref) : ''}</dd>` : ''}</dl>
+      <div class="x-sec">Materials</div>
+      ${items.map((it, i) => { const done = got[i] >= toNum(it.qty) - 1e-9;
+        return `<div class="x-vrow" style="align-items:flex-start"><span>${i + 1}. ${esc(it.desc)}${it.note ? `<br><small class="hint">${esc(it.note)}</small>` : ''}${priced && it.rate != null && it.rate !== '' ? `<br><small class="hint">@ ${aed(it.rate)} = AED ${aed(xr2(toNum(it.qty) * toNum(it.rate)))}</small>` : ''}</span>
+          <b style="text-align:right;white-space:nowrap">${it.qty} ${esc(it.unit || '')}${/Requested|Rejected|Cancelled/.test(m.status) ? '' : `<br><small style="color:${done ? 'var(--ok)' : got[i] > 0 ? 'var(--warn,#b7791f)' : 'var(--mut,#8a94a6)'}">received ${xr2(got[i])}</small>`}</b></div>`; }).join('')}
+      ${priced ? `<div class="x-vrow"><span>Order total (excl. VAT)</span><b>AED ${aed(xMrTotal(m))}</b></div>${d.bill ? `<div class="x-vrow"><span>Bill vs order</span><b style="color:${Math.abs(d.bill.amount - xMrTotal(m) * (1 + X.d.settings.vatRate / 100)) > 1 && Math.abs(d.bill.amount - xMrTotal(m)) > 1 ? 'var(--danger)' : 'var(--ok)'}">${aed(d.bill.amount)} vs ${aed(xMrTotal(m))} + VAT ${aed(xr2(xMrTotal(m) * X.d.settings.vatRate / 100))}</b></div>` : ''}` : ''}
+      ${(d.deliveries || []).length ? `<div class="x-sec">Deliveries</div>${d.deliveries.map(x => `<div class="x-vrow"><span>${dmy(x.date)}${x.dn ? ' · ' + (/^DN/i.test(x.dn) ? '' : 'DN ') + esc(x.dn) : ''} · ${esc(x.by)}<br><small class="hint">${items.map((it, i) => toNum((x.qty || [])[i]) ? toNum(x.qty[i]) + ' ' + (it.unit || '') + ' ' + it.desc : '').filter(Boolean).map(esc).join(' · ')}${x.note ? ' · ' + esc(x.note) : ''}</small></span>
+        ${approver ? `<button class="linkbtn" data-xmrundel="${esc(x.id)}" style="color:var(--danger)">Remove</button>` : ''}</div>`).join('')}` : ''}
+      ${seen.length && !(d.deliveries || []).length ? `<p class="hint" style="margin-top:10px">Daily reports show deliveries from ${esc(m.supplier)}: ${seen.map(s => dmy(s.date).slice(0, 5) + ' ' + esc(s.qty || '') + ' ' + esc(s.desc)).join(' · ')}. Record them here with "Material received".</p>` : ''}
+      ${tl.length ? `<details class="x-fold" style="margin-top:10px"><summary>History<span>${tl.length}</span></summary><div>${tl.map(h => `<div class="x-vrow"><span>${esc(h.a)}${h.note ? ` <small class="hint">· ${esc(h.note)}</small>` : ''}</span><small>${esc(h.who)} · ${dmy(h.at)}</small></div>`).join('')}</div></details>` : ''}
+    </div></div>
+    ${panel}
+    ${!A ? `<div class="x-save"><div><button class="btn sec" data-xmrback>Back</button>
+      ${live ? `<button class="btn sec" data-xmrprint>${m.supplier ? 'LPO / print' : 'Print'}</button>` : ''}
+      ${m.status === 'Requested' && (mine || xIsAdmin()) ? `<button class="btn sec" data-xmredit>Edit</button>` : ''}
+      ${m.status === 'Requested' && approver ? `<button class="btn danger" data-xmrrej>Reject</button><button class="btn ok" data-xmract="approve">Approve</button>` : ''}
+      ${/Approved|Part delivered/.test(m.status) && canAdd ? `<button class="btn ok" data-xmract="deliver">Material received</button>` : ''}
+      ${all && approver && /Approved|Part delivered|Delivered|Closed/.test(m.status) && !d.bill ? `<button class="btn" data-xmract="bill">Link bill</button>` : ''}
+      ${approver && /Approved|Part delivered/.test(m.status) && !(d.deliveries || []).length ? `<button class="btn sec" data-xmract="approve">Change approval</button>` : ''}
+      ${approver && m.status === 'Part delivered' ? `<button class="btn sec" data-xmrclose="1">Close – no more coming</button>` : ''}
+      ${approver && d.closed ? `<button class="btn sec" data-xmrclose="0">Reopen</button>` : ''}
+      ${approver && d.bill ? `<button class="btn sec" data-xmrunbill>Unlink bill</button>` : ''}
+      ${/Requested|Approved/.test(m.status) && !(d.deliveries || []).length && (mine || xIsAdmin()) ? `<button class="btn sec" data-xmrcancel style="color:var(--danger)">Cancel</button>` : ''}</div></div>` : ''}`;
+  if (A && A.mode === 'approve') xMrApTot();
+  $('exp').scrollTop = A ? $('exp').scrollHeight : 0;
+}
+function xMrApTot(){ const A = X.mrAct, el = $('xma-tot'); if (!A || !el) return;
+  const t = A.rates.reduce((s, r, i) => s + (String(r).trim() !== '' ? xr2(toNum(A.qtys[i]) * toNum(r)) : 0), 0);
+  el.textContent = t ? 'Order total AED ' + aed(t) + ' + VAT ' + aed(xr2(t * X.d.settings.vatRate / 100)) + ' = AED ' + aed(xr2(t * (1 + X.d.settings.vatRate / 100))) : ''; }
+function xMrStart(mode){
+  const m = xMr(X.mrId); if (!m) return; const d = m.data, got = xMrGot(m);
+  X.mrAct = { id: m.id, mode, supplier: m.supplier || '', lpo: d.lpo || '', note: '', date: today(), dn: '',
+    qtys: d.items.map(it => String(it.qty)), rates: d.items.map(it => it.rate != null && it.rate !== '' ? String(it.rate) : ''),
+    qty: d.items.map((it, i) => { const left = xr2(toNum(it.qty) - got[i]); return left > 0 ? String(left) : ''; }) };
+  xMrDetail(m.id);
+}
+async function xMrDo(action, info, btn){
+  if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+  try { X.d = await server('expMrAction', X.mrId, action, info, X.pin); keep('exp.cache', X.d); X.mrAct = null;
+    toast(({ approve: 'Approved', reject: 'Rejected', deliver: 'Delivery saved', undeliver: 'Delivery removed', bill: 'Bill linked', unbill: 'Bill unlinked', close: info.closed ? 'Closed' : 'Reopened', cancel: 'Request cancelled' })[action] || 'Saved');
+    xMrDetail(X.mrId); }
+  catch (e) { toast(errText(e)); if (btn) { btn.disabled = false; btn.textContent = 'Try again'; } }
+}
+/* printout: Material Request, or Local Purchase Order once a supplier is chosen */
+function xMrPrint(id){
+  const m = xMr(id); if (!m) return; const d = m.data, s = xSite(m.site) || {}, po = !!m.supplier, priced = po && xSeesAll() && xMrPriced(m), tot = xMrTotal(m), vr = X.d.settings.vatRate;
+  const body = `<div class="lh-grid"><div class="lh-card"><small>${po ? 'Supplier' : 'Project'}</small><b>${esc(po ? m.supplier : (s.project || m.site))}</b>${po ? (() => { const p = xSuppliers().find(x => xSameParty(x.name, m.supplier)) || {}; return `${p.phone ? `<div>Tel. ${esc(p.phone)}</div>` : ''}${p.trn ? `<div>TRN ${esc(p.trn)}</div>` : ''}`; })() : `<div>${esc(s.client || '')}</div>`}</div>
+      <div class="lh-card"><small>Deliver to</small><b>${esc(m.site)}${s.project ? ' – ' + esc(s.project) : ''}</b><div>${esc([s.plot ? 'Plot ' + s.plot : '', s.location].filter(Boolean).join(', '))}</div>${m.needBy ? `<div>Needed on site by <b style="display:inline">${dmy(m.needBy)}</b></div>` : ''}</div></div>
+    <table class="lh-tb"><thead><tr><th style="width:8mm">#</th><th>Description</th><th class="n">Qty</th><th>Unit</th>${priced ? '<th class="n">Rate (AED)</th><th class="n">Amount (AED)</th>' : '<th>Note</th>'}</tr></thead><tbody>
+      ${d.items.map((it, i) => `<tr><td>${i + 1}</td><td>${esc(it.desc)}${priced && it.note ? `<br><small style="color:#5d6a7e">${esc(it.note)}</small>` : ''}</td><td class="n">${it.qty}</td><td>${esc(it.unit || '')}</td>
+        ${priced ? `<td class="n">${it.rate != null && it.rate !== '' ? aed(it.rate) : ''}</td><td class="n">${it.rate != null && it.rate !== '' ? aed(xr2(toNum(it.qty) * toNum(it.rate))) : ''}</td>` : `<td>${esc(it.note || '')}</td>`}</tr>`).join('')}</tbody></table>
+    ${priced ? `<table class="lh-tot"><tr><td>Total (excl. VAT)</td><td class="n">${aed(tot)}</td></tr><tr><td>VAT ${vr}%</td><td class="n">${aed(xr2(tot * vr / 100))}</td></tr><tr class="grand"><td>Total AED</td><td class="n">${aed(xr2(tot * (1 + vr / 100)))}</td></tr></table>
+      <div class="lh-words">${aedWords(xr2(tot * (1 + vr / 100)))}</div>` : ''}
+    ${(po ? d.apNote : d.note) ? `<div class="lh-note">${esc(po ? d.apNote : d.note)}</div>` : ''}
+    ${po ? `<div class="lh-note">Please quote our order no. <b>${esc(d.lpo || m.no)}</b> on your delivery note and invoice. Deliver to the site engineer; the delivery note must be signed on site.</div>` : ''}
+    <div class="lh-sig" style="grid-template-columns:1fr 1fr${po ? ' 1fr' : ''}"><div>Requested by<small>${esc(m.by)}</small></div><div>Approved by<small>${esc(d.apBy || '')}</small></div>${po ? '<div>Supplier acceptance<small></small></div>' : ''}</div>`;
+  lhPrint(po ? 'PURCHASE ORDER' : 'MATERIAL REQUEST', [['No.', esc(po && d.lpo ? d.lpo : m.no)], ['Date', dmy(po && d.apAt ? d.apAt : m.date)], ['Project', esc(m.site)]].concat(po && d.lpo ? [['Request', esc(m.no)]] : []), body);
 }
 /* Money: client documents, payments, costs, expenses (admin / MD) */
 function xProjMoney(code){
@@ -5369,6 +5524,50 @@ $('exp').addEventListener('click', async e => {
   if (D.xweek) { X.siteCode = D.xweek; X.wkMon = xWkMon(today()); return xGo('weekly'); }
   if (D.xwkmove) { X.wkMon = xAddDays(X.wkMon, +D.xwkmove); if (X.wkMon > xWkMon(today())) X.wkMon = xWkMon(today()); xWeekly(X.siteCode); return; }
   if ('xwkprint' in D) { b.disabled = true; try { await xWkPrint(X.siteCode); } finally { b.disabled = false; } return; }
+  /* material requests */
+  if (D.xmrsitego) { X.mrSite = D.xmrsitego; X.mrFilt = { st: 'open', site: D.xmrsitego }; return xGo('mrs'); }
+  if ('xmrs' in D) { X.mrFilt ={ st: D.xmrs || 'open', site: X.mrSite || '' }; return xGo('mrs'); }
+  if (D.xmrst) { X.mrFilt.st = D.xmrst; xMrList(); return; }
+  if ('xmrnew' in D) { X.mf = { site: D.xmrnew || (X.mrFilt && X.mrFilt.site) || '', date: today(), needBy: '', note: '', items: [{ desc: '', qty: '', unit: '', note: '' }] }; xMrForm(); return; }
+  if ('xmiadd' in D && X.mf) { X.mf.items.push({ desc: '', qty: '', unit: '', note: '' }); xMrForm(); const n = document.querySelector(`[data-xmi="${X.mf.items.length - 1}|desc"]`); if (n) n.focus(); return; }
+  if (D.xmidel != null && X.mf) { X.mf.items.splice(+D.xmidel, 1); xMrForm(); return; }
+  if ('xmrback' in D) { X.mf = null; X.mrAct = null; if (!xBack()) xGo('mrs'); return; }
+  if ('xmrsave' in D && X.mf) { const f = X.mf, err = $('xm-err');
+    const items = f.items.filter(it => String(it.desc || '').trim() || String(it.qty || '').trim());
+    if (!f.site) { err.textContent = 'Choose the project.'; return; }
+    if (!items.length) { err.textContent = 'Add at least one material.'; return; }
+    const bad = items.findIndex(it => !String(it.desc || '').trim() || !(toNum(it.qty) > 0));
+    if (bad >= 0) { err.textContent = `Line ${f.items.indexOf(items[bad]) + 1}: write the material and the quantity.`; return; }
+    b.disabled = true; b.textContent = 'Sending…';
+    try { const before = new Set(xMrs().map(m => m.id)); X.d = await server('expSaveMr', Object.assign({}, f, { items }), X.pin); keep('exp.cache', X.d);
+      const m = f.id ? xMr(f.id) : xMrs().find(x => !before.has(x.id)); X.mf = null; toast(f.id ? 'Request changed' : 'Request sent to the MD' + (m ? ' – ' + m.no : ''));
+      if (m) { X.mrId = m.id; xGo('mrd'); } else xGo('mrs'); }
+    catch (er) { err.textContent = errText(er); b.disabled = false; b.textContent = 'Try again'; }
+    return; }
+  if (D.xmro) { X.mrAct = null; X.mrId = D.xmro; return xGo('mrd'); }
+  if ('xmredit' in D) { const m = xMr(X.mrId); if (!m) return; X.mf = { id: m.id, no: m.no, site: m.site, date: m.date, needBy: m.needBy, note: m.data.note || '', items: m.data.items.map(it => ({ desc: it.desc, qty: String(it.qty), unit: it.unit || '', note: it.note || '' })) }; xMrForm(); return; }
+  if (D.xmract) { xMrStart(D.xmract); return; }
+  if ('xmaclose' in D) { X.mrAct = null; xMrDetail(X.mrId); return; }
+  if (D.xmago === 'approve' && X.mrAct) { const A = X.mrAct; if (!A.supplier.trim()) { toast('Choose the supplier'); return; }
+    if (A.qtys.some(q => !(toNum(q) > 0))) { toast('Every quantity must be more than 0'); return; }
+    if (!await ask(`Approve ${xMr(X.mrId).no} – order from ${A.supplier}?`, 'Approve')) return;
+    return xMrDo('approve', { supplier: A.supplier, lpo: A.lpo, note: A.note, qtys: A.qtys, rates: A.rates }, b); }
+  if (D.xmago === 'deliver' && X.mrAct) { const A = X.mrAct, m = xMr(X.mrId), got = xMrGot(m);
+    if (!A.qty.some(q => toNum(q) > 0)) { toast('Enter the quantity received'); return; }
+    const over = m.data.items.findIndex((it, i) => got[i] + toNum(A.qty[i]) > toNum(it.qty) * 1.1 + 1e-9);
+    if (over >= 0 && !await ask(`${m.data.items[over].desc}: that is more than was ordered (${m.data.items[over].qty} ${m.data.items[over].unit || ''}). Save anyway?`, 'Save anyway')) return;
+    return xMrDo('deliver', { date: A.date, dn: A.dn, note: A.note, qty: A.qty }, b); }
+  if ('xmrrej' in D) { const r = prompt('Reject ' + xMr(X.mrId).no + '?\n\nWrite the reason – the engineer will see it:'); if (r == null) return; if (!r.trim()) { toast('Write the reason'); return; } return xMrDo('reject', { reason: r }, b); }
+  if (D.xmrundel) { if (!await ask('Remove this delivery?', 'Remove')) return; return xMrDo('undeliver', { did: D.xmrundel }, b); }
+  if (D.xmrclose) { const close = D.xmrclose === '1'; if (!await ask(close ? 'Close this request? The rest of the material is not coming.' : 'Reopen this request?', close ? 'Close' : 'Reopen')) return; return xMrDo('close', { closed: close }, b); }
+  if (D.xmrbill) { const t = X.d.txns.find(x => x.id === D.xmrbill); if (!await ask(`Link ${t.voucher} (AED ${aed(t.amount)}) to ${xMr(X.mrId).no}?`, 'Link')) return; return xMrDo('bill', { txId: D.xmrbill }, b); }
+  if ('xmrunbill' in D) { if (!await ask('Unlink the bill from this request?', 'Unlink')) return; return xMrDo('unbill', {}, b); }
+  if ('xmrcancel' in D) { const r = prompt('Cancel ' + xMr(X.mrId).no + '? Reason (optional):'); if (r == null) return; return xMrDo('cancel', { reason: r }, b); }
+  if ('xmrprint' in D) { xMrPrint(X.mrId); return; }
+  if ('xmrnewbill' in D) { const m = xMr(X.mrId), tot = xMrTotal(m), vr = X.d.settings.vatRate;
+    X.preRec = { party: m.supplier, alloc: m.site, remarks: 'For ' + m.no + (m.data.lpo ? ' / LPO ' + m.data.lpo : ''), item: xMrSum(m).slice(0, 100) };
+    if (xMrPriced(m)) X.preRec.amount = xr2(tot * (1 + vr / 100)).toFixed(2);
+    X.mrAct = null; xNew('BILL'); X.f.mrId = m.id; return; }
   if ('xwkwa' in D) { window.open('https:/' + '/wa.me/?text=' + encodeURIComponent(xWkText(X.siteCode)), '_blank', 'noopener'); return; }
   if ('xmydsr' in D) { document.body.classList.remove('at-exp'); openApp('form'); return; }
   if (D.xfs) { X.filt ={ month: '', site: '', cat: '', status: D.xfs, q: '' }; return xGo('list'); }
@@ -5443,6 +5642,11 @@ $('exp').addEventListener('click', async e => {
 $('exp').addEventListener('input', e => {
   const t = e.target;
   if ('xwknote' in t.dataset && X.siteCode && X.wkMon) { keep(xWkNoteKey(X.siteCode, X.wkMon), t.value); return; }
+  if (t.dataset.xm && X.mf) { X.mf[t.dataset.xm] = t.value; return; }
+  if (t.dataset.xmi && X.mf) { const [i, k] = t.dataset.xmi.split('|'); X.mf.items[+i][k] = t.value; return; }
+  if ('xmrsite' in t.dataset) { X.mrSite = t.value; X.mrFilt.site = t.value; xMrList(); return; }
+  if (t.dataset.xma && X.mrAct) { X.mrAct[t.dataset.xma] = t.value; return; }
+  if (t.dataset.xmai && X.mrAct) { const [k, i] = t.dataset.xmai.split('|'); X.mrAct[k][+i] = t.value; if (k !== 'qty') xMrApTot(); return; }
   if (t.dataset.xi && X.f) { const k = t.dataset.xi; X.f[k] = t.type === 'checkbox' ? t.checked : t.value;
     if (X.f.type === 'CLIENT RECEIPT' && k === 'alloc') { X.f.party = xSite(t.value).client || X.f.party || ''; const inv = xOldestInv(t.value); X.f.invNo = inv ? inv.no : '';
       if (inv && !xr2(X.f.amount)) X.f.amount = xr2(inv.total - xDocPaid(inv)).toFixed(2); }
