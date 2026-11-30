@@ -2564,7 +2564,7 @@ function xDetail(id){
   xMain().innerHTML = `<div class="card"><div class="body">
       <div class="hint">${esc(t.voucher)} · ${esc(t.type)}</div>
       <div class="x-big-amt" style="color:${out ? 'var(--danger)' : 'var(--ok)'}">${out ? '−' : '+'} AED ${aed(t.amount)}</div>
-      <span class="x-st ${esc(String(t.status).split(' ')[0])}">${esc(t.status)}</span>
+      <span class="x-st ${esc(String(t.status).split(' ')[0])}">${esc(t.status)}</span>${t.hist ? ' <span class="x-st">Old entry – not in bank / cash box</span>' : ''}
       ${t.type === 'TRANSFER' && t.status === 'Waiting confirmation' && (t.toBox === xBox() || xIsAdmin()) && !locked ? `<div class="x-ap-btns" style="grid-template-columns:1fr 1.4fr;margin-top:12px"><button class="btn danger" data-xdecline="${esc(t.id)}">Not received</button><button class="btn ok" data-xconfirm="${esc(t.id)}">Confirm received</button></div>` : ''}
       ${t.status === 'Pending MD' && xCanApprove() && !locked && t.by === X.d.user.name ? `<p class="hint" style="margin:12px 0 0">You entered this – it has to be approved by the MD.</p>` : ''}
       ${t.status === 'Pending MD' && xCanApprove() && !locked && t.by !== X.d.user.name ? `<div class="x-ap-btns" style="grid-template-columns:1fr 1fr;margin-top:12px"><button class="btn danger" data-xrej="${esc(t.id)}">Reject</button><button class="btn ok" data-xok="${esc(t.id)}">Approve</button></div>` : ''}
@@ -2702,6 +2702,7 @@ function xForm(){
     <div><label>Received from</label>${chips('source', XSRC)}</div>
     ${/ATM|company account/.test(f.source || '') ? bankSel('Taken out of bank account') : ''}
     <div><label for="xf-ref">Reference (optional)</label><input id="xf-ref" data-xi="ref" value="${esc(f.ref || '')}" placeholder="Transfer ref, ATM slip no."></div>`}
+    ${xSeesAll() && !bl && f.type !== 'TRANSFER' ? `<label class="x-tog"><input type="checkbox" data-xi="hist" ${f.hist ? 'checked' : ''}> Old entry – already paid / received before. Do not change the current bank or cash box</label>` : ''}
    </div></div>
    <div class="card"><h2>${bl ? 'BILL PHOTO' : out ? 'RECEIPT PHOTO' : cr && f.method === 'Cheque' ? 'CHEQUE PHOTO' : 'PHOTO (OPTIONAL)'}</h2><div class="body">
     <div class="x-rc" id="x-rc"></div>
@@ -3354,7 +3355,9 @@ function xBankBook(){
   const B = {}, pdcLoose = { in: 0, n: 0 };
   (X.d.banks || []).forEach(b => { B[b.name] = Object.assign({}, b, { lines: [], in: 0, out: 0, pdcIn: 0, pdcOut: 0 }); });
   const add = (acc, date, amt, what, ref, id) => { if (B[acc] && (!B[acc].date || date >= B[acc].date)) B[acc].lines.push({ date, amt: xr2(amt), what, ref, id }); };
+  const histV = {};
   X.d.txns.forEach(t => { if (!xLiveTx(t)) return;
+    if (t.hist) { if (t.voucher) histV[t.voucher] = 1; return; }   // ticked "Old entry": not in the current bank
     if (t.type === 'EXPENSE' && /^(Bank transfer|Company card)$/.test(t.method) && t.bank) add(t.bank, t.date, -t.amount, (t.party || t.item || t.cat) + ' (' + t.method.toLowerCase() + ')', t.voucher, t.id);
     if (t.type === 'CASH RECEIVED' && t.bank) add(t.bank, t.date, -t.amount, 'Cash to ' + t.box + ' (' + t.source.toLowerCase() + ')', t.voucher, t.id);
     if (t.type === 'CLIENT RECEIPT' && t.method === 'Bank transfer' && t.bank) add(t.bank, t.date, t.amount, 'From ' + t.party + (t.alloc ? ' · ' + t.alloc : ''), t.voucher, t.id);
@@ -3366,6 +3369,7 @@ function xBankBook(){
     } });
   (X.d.cheques || []).forEach(c => {
     const iss = c.dir === 'Issued';
+    if (c.voucher && histV[c.voucher]) return;
     if (c.status === 'Cleared') add(c.account, c.sdate || c.date, iss ? -c.amount : c.amount, (iss ? 'Cheque to ' : 'Cheque from ') + c.party, 'Chq ' + c.no, 'chq:' + c.id);
     else if (iss && /Issued|Presented/.test(c.status)) { if (B[c.account]) B[c.account].pdcOut += c.amount; }
     else if (!iss && /Received|Deposited/.test(c.status)) { if (B[c.account]) B[c.account].pdcIn += c.amount; else { pdcLoose.in += c.amount; pdcLoose.n++; } } });
@@ -3952,6 +3956,10 @@ function xWhatHappens(f){
   } else if (f.type === 'BANK') {
     L.push(f.source === 'Cash deposit' ? `${A} moves from <b>${esc(box)}</b> cash box into <b>${esc(f.bank || 'the bank')}</b>.` : f.source === 'Transfer between accounts' ? `${A} moves from ${esc(f.bank || '…')} to ${esc(f.toBox || '…')}.`
       : f.source === 'Bank charges' ? `${A} comes out of ${esc(f.bank || 'the bank')} as bank charges.` : `${A} goes into ${esc(f.bank || 'the bank')}.`);
+  }
+  if (f.hist && !/BILL|TRANSFER/.test(f.type)) {
+    const keep = L.filter(l => !/comes out of|goes into|goes down|moves from|cheque register|Old entry/.test(l));
+    L.length = 0; L.push('<b>Old entry</b> – the money moved before the opening balance, so the <b>bank and cash box balances do not change</b>.' + (/Cheque/.test(f.method || '') ? ' The cheque is kept as already cleared.' : ''), ...keep);
   }
   return `<div class="x-next"><b>When you save:</b><ul>${L.map(l => `<li>${l}</li>`).join('')}</ul></div>`;
 }
