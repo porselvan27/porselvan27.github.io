@@ -5786,6 +5786,9 @@ $('exp').addEventListener('click', async e => {
     if ($('x-pushbox')) $('x-pushbox').innerHTML = xPushBox(); return; }
   if ('xntsave' in D && X.nf) { const n = X.nf, err = $('xnt-err'); n.email = String(n.email || '').trim();
     if (n.email && !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(n.email)) { err.textContent = 'That email address does not look right.'; return; }
+    { const m = n.email.toLowerCase().match(/^([^@]+)@(.+)$/), bad = m && /^(g(mail|mial|mai|mal|amil)|hotmail|hotmial|yahoo|outlook|icloud)\.(con|co|cm|om|comm|com)$/.test(m[2]) && !/^(gmail|hotmail|yahoo|outlook|icloud)\.com$/.test(m[2]);
+      if (bad || (m && /\.con$/.test(m[2]))) { const fixed = m[1] + '@' + m[2].replace(/^g(mial|mai|mal|amil)\./, 'gmail.').replace(/^hotmial\./, 'hotmail.').replace(/\.(con|co|cm|om|comm)$/, '.com');
+        if (await ask(`Check the email address – did you mean ${fixed}?`, 'Yes, use ' + fixed)) { n.email = fixed; const i = document.querySelector('[data-xnt="email"]'); if (i) i.value = fixed; } else return; } }
     b.disabled = true; b.textContent = 'Saving…';
     try { X.d = await server('expSaveNotify', n, X.pin); keep('exp.cache', X.d); X.nf = null; toast(n.email ? 'Email alerts saved' : 'Email alerts turned off'); xAcct(); }
     catch (er) { err.textContent = errText(er); b.disabled = false; b.textContent = 'Save'; } return; }
