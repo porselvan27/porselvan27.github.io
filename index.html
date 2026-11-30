@@ -2046,7 +2046,10 @@ function xAppr(){
 }
 /* ---------- my account: email alerts, sign out ---------- */
 const XNT = [['appr', 'Entries waiting for my approval', 'MD / admin'], ['rej', 'My entry is rejected', ''], ['hand', 'Cash handed over to me', ''],
-  ['mr', 'Material requests (new ones to approve, mine approved / rejected)', ''], ['summary', 'Morning summary at 7 am – only on days with something to do', '']];
+  ['mr', 'Material requests (new ones to approve, mine approved / rejected)', ''],
+  ['chq', 'Cheques due – 3 days and 1 day before, on the day, and while not cleared', 'all'],
+  ['docs', 'Documents about to expire – licence, insurance, visa, Mulkiya, permits…', 'all'],
+  ['summary', 'Morning summary at 7 am – only on days with something to do', '']];
 function xAcct(){
   X.view = 'acct'; const u = X.d.user, cur = X.d.notify || { email: '', alerts: {} };
   const n = X.nf || (X.nf = { email: cur.email || '', alerts: Object.assign({ appr: true, rej: true, hand: true, mr: true, summary: true }, cur.alerts || {}) });
@@ -2056,9 +2059,10 @@ function xAcct(){
       <p class="hint" style="margin-top:0">The app emails you when something needs you. Leave the address empty to get no emails.</p>
       <label for="xnt-email">Your email address</label><input id="xnt-email" data-xnt="email" type="email" inputmode="email" autocomplete="email" value="${esc(n.email)}" placeholder="name@example.com">
       <div class="x-sec">Send me an email when</div>
-      ${XNT.filter(([k]) => k !== 'appr' || boss).map(([k, l]) => `<label class="x-tog"><input type="checkbox" data-xntk="${k}" ${n.alerts[k] !== false ? 'checked' : ''}> ${esc(l)}</label>`).join('')}
+      ${XNT.filter(([k, , w]) => (k !== 'appr' || boss) && (w !== 'all' || xSeesAll())).map(([k, l]) => `<label class="x-tog"><input type="checkbox" data-xntk="${k}" ${n.alerts[k] !== false ? 'checked' : ''}> ${esc(l)}</label>`).join('')}
       <p class="x-err" id="xnt-err"></p>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-xntsave style="flex:1">Save</button>${cur.email ? '<button class="btn sec" data-xnttest style="flex:1">Send me a test email</button>' : ''}</div>
+      ${xIsAdmin() ? `<button class="btn sec" data-xntdaily style="width:100%;margin-top:8px">Check cheques &amp; documents now</button><p class="hint" style="margin:4px 0 0">This check runs by itself every morning at 7. It sends only on reminder days.</p>` : ''}
     </div></div>
     <div class="card" style="margin-top:10px"><h2>PHONE POP-UPS</h2><div class="body" id="x-pushbox">${xPushBox()}</div></div>
     <button class="btn sec" data-xsignout style="width:100%;margin-top:14px;color:var(--danger)">Sign out of Expenses on this phone</button>`;
@@ -5798,6 +5802,11 @@ $('exp').addEventListener('click', async e => {
     catch (er) { lg('error: ' + errText(er)); window.XPUSH_ERR = errText(er); toast('Could not turn on pop-ups: ' + errText(er)); }
     setTimeout(() => { if ($('x-pushbox')) $('x-pushbox').innerHTML = xPushBox(); }, 800);
     setTimeout(() => { if ($('x-pushbox')) $('x-pushbox').innerHTML = xPushBox(); }, 6000); return; }
+  if ('xntdaily' in D) { b.disabled = true; b.textContent = 'Checking…';
+    try { const r = await server('expTestDailyAlerts', X.pin);
+      toast(r.cheques || r.documents ? 'Sent: ' + [r.cheques ? r.cheques + ' cheque' + (r.cheques > 1 ? 's' : '') : '', r.documents ? r.documents + ' document' + (r.documents > 1 ? 's' : '') : ''].filter(Boolean).join(' + ') + ' – check email / pop-ups'
+        : 'Nothing due today – no cheque on a reminder day and no document to renew'); }
+    catch (er) { toast(errText(er)); } b.disabled = false; b.textContent = 'Check cheques & documents now'; return; }
   if ('xpushtest' in D) { b.disabled = true; b.textContent = 'Sending…';
     try { await server('expTestPush', X.pin); toast('Test pop-up sent – it should arrive in a few seconds'); } catch (er) { toast(errText(er)); }
     b.disabled = false; b.textContent = 'Send me a test pop-up'; return; }
