@@ -2647,9 +2647,13 @@ function xLive(){
   if ($('x-next')) $('x-next').innerHTML = xWhatHappens(f);
   xSplitSum();
   if ($('x-dn')) { clearTimeout(X._dn); X._dn = setTimeout(() => { if ($('x-dn') && X.f) $('x-dn').innerHTML = xDeliveryCheck(X.f); }, 250); }
-  if ($('x-norc')) { const free = xNoRcptCat(f.cat), need = amt > s.receiptLimit && !f.receipts.some(p => p.id || p.uploading) && !free;
-    $('x-norc').innerHTML = need ? `<label for="xf-norc">No receipt? Write why (needed above AED ${aed(s.receiptLimit)})</label><input id="xf-norc" data-xi="noRcpt" value="${esc(f.noRcpt || '')}">`
-      : free && !f.receipts.length ? `<p class="hint" style="margin:0">No receipt photo needed for ${esc(f.cat)}. A photo of the signed voucher or salary sheet is still good to add.</p>` : '';
+  if ($('x-norc')) { const box = $('x-norc'), free = xNoRcptCat(f.cat), need = amt > s.receiptLimit && !f.receipts.some(p => p.id || p.uploading) && !free;
+    const state = need ? 'need' : free && !f.receipts.length ? 'free:' + f.cat : 'none';
+    if (box.dataset.state !== state) {          // redraw only when it changes – never while someone is typing the reason (it lost the keyboard after each letter)
+      box.dataset.state = state;
+      box.innerHTML = need ? `<label for="xf-norc">No receipt? Write why (needed above AED ${aed(s.receiptLimit)})</label><input id="xf-norc" data-xi="noRcpt" value="${esc(f.noRcpt || '')}">`
+        : state !== 'none' ? `<p class="hint" style="margin:0">No receipt photo needed for ${esc(f.cat)}. A photo of the signed voucher or salary sheet is still good to add.</p>` : '';
+    }
     if (!need) f.noRcpt = ''; }
 }
 async function xSave(){
