@@ -1959,7 +1959,7 @@ const xMain = () => $('x-main');
 /* screen history inside Expenses / Projects (pages only; a detail or form screen goes back to the page it was opened from) */
 function xPush(v){
   if (X.restoring || !XVIEWS.has(v)) return;
-  const top = X.stack[X.stack.length - 1], e = { v, code: X.siteCode, supp: X.suppName, pnl: X.pnlSite, ltr: X.ltrId, mr: X.mrId, vo: X.voId, vs: X.voSite };
+  const top = X.stack[X.stack.length - 1], e = { v, code: X.siteCode, supp: X.suppName, pnl: X.pnlSite, ltr: X.ltrId, mr: X.mrId, vo: X.voId, vs: X.voSite, sn: X.snId, ss: X.snSite };
   if (top && top.v === v && (v !== 'site' || top.code === X.siteCode)) X.stack[X.stack.length - 1] = e; else X.stack.push(e);
   if (X.stack.length > 40) X.stack.shift();
 }
@@ -1968,7 +1968,7 @@ function xBack(){
   if (top && top.v === cur && (cur !== 'site' || top.code === X.siteCode)) { st.pop(); top = st[st.length - 1]; }
   if (!top) return false;
   X.f = null; X.df = null; X.actf = null;
-  Object.assign(X, { siteCode: top.code, suppName: top.supp, pnlSite: top.pnl, ltrId: top.ltr, mrId: top.mr, voId: top.vo, voSite: top.vs }); X.mf = null; X.mrAct = null; X.vf = null; X.voAct = null;
+  Object.assign(X, { siteCode: top.code, suppName: top.supp, pnlSite: top.pnl, ltrId: top.ltr, mrId: top.mr, voId: top.vo, voSite: top.vs, snId: top.sn, snSite: top.ss }); X.mf = null; X.mrAct = null; X.vf = null; X.voAct = null; X.snf = null; X.snAct = null;
   X.restoring = true; try { xGo(top.v); } finally { X.restoring = false; }
   return true;
 }
@@ -1981,8 +1981,8 @@ function openExp(){
   xLoad();
 }
 /* screens xGo can draw by itself (lists and pages). Forms and detail screens are left alone when fresh data arrives. */
-const XVIEWS = new Set(['home', 'list', 'appr', 'count', 'adv', 'reimb', 'cost', 'budget', 'veh', 'bank', 'chq', 'docs', 'sites', 'new', 'site', 'supp', 'suppd', 'pnl', 'pnld', 'letters', 'ltrd', 'ltrnew', 'brec', 'srec', 'miss', 'sum', 'paysch', 'weekly', 'mrs', 'mrd', 'vos', 'vod']);
-const XPROJ = new Set(['sites', 'site', 'sitef', 'actf', 'paysch', 'weekly', 'mrs', 'mrd', 'mrf', 'vos', 'vod', 'vof']);
+const XVIEWS = new Set(['home', 'list', 'appr', 'count', 'adv', 'reimb', 'cost', 'budget', 'veh', 'bank', 'chq', 'docs', 'sites', 'new', 'site', 'supp', 'suppd', 'pnl', 'pnld', 'letters', 'ltrd', 'ltrnew', 'brec', 'srec', 'miss', 'sum', 'paysch', 'weekly', 'mrs', 'mrd', 'vos', 'vod', 'sns', 'snd']);
+const XPROJ = new Set(['sites', 'site', 'sitef', 'actf', 'paysch', 'weekly', 'mrs', 'mrd', 'mrf', 'vos', 'vod', 'vof', 'sns', 'snd', 'snf']);
 function xLoad(){
   return server('expAll', X.pin).then(d => { X.d = d; keep('exp.cache', d);
       const v = X.view;
@@ -2019,7 +2019,7 @@ function xGo(v){
   else if (v === 'count') xCount(); else if (v === 'adv') xAdv(); else if (v === 'reimb') xReimb();
   else if (v === 'cost') xCost(); else if (v === 'budget') xBudget(); else if (v === 'veh') xVeh();
   else if (v === 'bank') { if (was !== 'bank' && was !== 'detail' && was !== 'chqd') X.bankSel = ''; xBank(); } else if (v === 'chq') xChq();
-  else if (v === 'docs') xDocs(); else if (v === 'sites') xSites(); else if (v === 'new') xNewMenu(); else if (v === 'site') xSitePage(X.siteCode); else if (v === 'paysch') xPaySch(X.siteCode); else if (v === 'weekly') xWeekly(X.siteCode); else if (v === 'mrs') xMrList(); else if (v === 'mrd') xMrDetail(X.mrId); else if (v === 'vos') xVoList(); else if (v === 'vod') xVoDetail(X.voId);
+  else if (v === 'docs') xDocs(); else if (v === 'sites') xSites(); else if (v === 'new') xNewMenu(); else if (v === 'site') xSitePage(X.siteCode); else if (v === 'paysch') xPaySch(X.siteCode); else if (v === 'weekly') xWeekly(X.siteCode); else if (v === 'mrs') xMrList(); else if (v === 'mrd') xMrDetail(X.mrId); else if (v === 'vos') xVoList(); else if (v === 'vod') xVoDetail(X.voId); else if (v === 'sns') xSnList(); else if (v === 'snd') xSnDetail(X.snId);
   else if (v === 'supp') xSupp(); else if (v === 'suppd') xSuppDetail(X.suppName); else if (v === 'pnl') xPnl(); else if (v === 'pnld') xPnlSite(X.pnlSite);
   else if (v === 'letters') xLetters(); else if (v === 'ltrd') xLtrDetail(X.ltrId); else if (v === 'ltrnew') xLtrMenu(); else if (v === 'brec') xBankRec(); else if (v === 'srec') xSuppRec();
   else if (v === 'miss') xMiss(); else if (v === 'sum') { if (was !== 'sum') { X.sum = {}; X.sumDate = today(); } xSum(); }
@@ -2113,7 +2113,8 @@ function xHome(){
           (() => { const L = (d.letters || []).filter(l => l.status !== 'Cancelled'), open = L.filter(l => /Draft|Sent/.test(l.status)).length;
             return tile('data-x="letters"', '--i-file', 'Letters & reports', L.length ? L.length + ' · ' + open + ' open · EOT, NCR, RFI…' : 'EOT claim, NCR, RFI, inspection, letters'); })(),
           (() => { const M = xMrs(), ap = M.filter(m => m.status === 'Requested').length, op = M.filter(xMrOpen).length, late = M.filter(xMrLate).length;
-            return tile('data-xmrs="open"', '--i-grid', 'Material requests', M.length ? [op + ' open', ap ? ap + ' to approve' : '', late ? late + ' late' : ''].filter(Boolean).join(' · ') : 'Request → approve → deliver → bill'); })()])
+            return tile('data-xsns=""', '--i-check', 'Snag list', (() => { const S = xSns(), op = S.filter(xSnOpen).length, late = S.filter(xSnLate).length; return S.length ? op + ' open' + (late ? ' · ' + late + ' late' : '') + ' · ' + S.filter(s => s.status === 'Fixed').length + ' to check' : 'Defects with photos before handover'; })())
+              + tile('data-xmrs="open"', '--i-grid', 'Material requests', M.length ? [op + ' open', ap ? ap + ' to approve' : '', late ? late + ' late' : ''].filter(Boolean).join(' · ') : 'Request → approve → deliver → bill'); })()])
         + sec(xSeesAll() ? 'Cash' : 'My cash', [
           xCanAdd() && box ? tile('data-xnew="TRANSFER"', '--i-arrow', 'Give cash', 'Hand cash to a colleague') : '',
           box ? tile('data-x="count"', '--i-check', 'Count cash', cnt ? 'Last ' + dmy(cnt.date) + (cnt.diff ? ' · diff ' + aed(cnt.diff) : ' · OK') : 'Not counted yet') : '',
@@ -2708,6 +2709,9 @@ function xAlerts(){
   }
   const mrAp = xCanApprove() ? xMrs().filter(m => m.status === 'Requested') : [], mrLate = xMrs().filter(m => xMrLate(m) && (xSeesAll() || m.by === me));
   if (mrAp.length) a.push({ mrs: 'appr', lvl: mrAp.some(m => xAge(m.date) >= 2) ? 'bad' : '', t: `${mrAp.length} material request${mrAp.length > 1 ? 's' : ''} to approve`, s: mrAp.slice(0, 3).map(m => m.site + ' ' + xMrSum(m).slice(0, 40)).join(' · ') });
+  const snLate = xSns().filter(s => xSnLate(s) && (xSeesAll() || s.by === me)), snChk = xSnBoss() ? xSns().filter(s => s.status === 'Fixed') : [];
+  if (snLate.length) a.push({ sns: '', lvl: snLate.some(s => s.prio === 'High') ? 'bad' : '', t: `${snLate.length} snag${snLate.length > 1 ? 's' : ''} past the fix-by date`, s: snLate.slice(0, 3).map(s => s.site + ' ' + s.desc.slice(0, 30)).join(' · ') });
+  if (snChk.length) a.push({ sns: '', t: `${snChk.length} snag${snChk.length > 1 ? 's' : ''} fixed – check and close`, s: [...new Set(snChk.map(s => s.site))].join(', ') });
   if (mrLate.length) a.push({ mrs: 'open', lvl: 'bad', t: `${mrLate.length} material deliver${mrLate.length > 1 ? 'ies' : 'y'} late`, s: mrLate.slice(0, 3).map(m => m.no + ' needed ' + dmy(m.needBy)).join(' · ') });
   if (xSeesAll() && box && !/^TEST/i.test(box) && t0 >=(d.settings.goLive || '') && !(d.counts || []).some(c => c.box === box && c.date === t0))
     a.push({ go: 'count', t: 'Cash not counted today', s: 'Count ' + box + ' before you finish the day' });
@@ -2734,7 +2738,7 @@ function xMyDay(){
   </div></div>`;
 }
 const xAlertsHtml = () => { const a = xAlerts(); return a.length ? `<div class="x-sec">Reminders</div><div class="x-al">${a.map(x =>
-  `<button class="${x.lvl || ''}" ${x.mrs ? `data-xmrs="${x.mrs}"` : x.go ? `data-x="${x.go}"` : `data-xfs="${esc(x.fs)}"`}><b>${esc(x.t)}</b><small>${esc(x.s)}</small></button>`).join('')}</div>` : ''; };
+  `<button class="${x.lvl || ''}" ${x.sns != null ? `data-xsns="${esc(x.sns)}"` : x.mrs ? `data-xmrs="${x.mrs}"` : x.go ? `data-x="${x.go}"` : `data-xfs="${esc(x.fs)}"`}><b>${esc(x.t)}</b><small>${esc(x.s)}</small></button>`).join('')}</div>` : ''; };
 function xMiss(){
   const list = xMissing(), me = X.d.user.name;
   xMain().innerHTML = `<div class="x-tot"><span>${list.length} without receipt photo</span><span style="color:var(--danger)">AED ${aed(xSumAmt(list))}</span></div>
@@ -3804,6 +3808,8 @@ function xProjReports(code, reps){
       <button class="out" data-xweek="${esc(code)}">Weekly report<small>Week summary · PDF · WhatsApp</small></button></div>
     ${(() => { const M = xMrs().filter(m => m.site === code), op = M.filter(xMrOpen);
       return `<button class="x-it" data-xmrsitego="${esc(code)}" style="margin-top:10px"><span class="ic tr">MR</span><span class="t"><b>Material requests${op.length ? ' · ' + op.length + ' open' : ''}</b><small>${op.length ? esc(op.slice(0, 2).map(m => m.no.split('/').pop() + ' ' + m.status).join(' · ')) : 'Ask for material – the MD approves, then record the delivery'}</small></span></button>`; })()}
+    ${(() => { const S = xSns().filter(s => s.site === code), op = S.filter(xSnOpen).length;
+      return `<button class="x-it" data-xsns="${esc(code)}" style="margin-top:8px"><span class="ic">SN</span><span class="t"><b>Snag list${op ? ' · ' + op + ' open' : ''}</b><small>${S.length ? S.filter(s => s.status === 'Fixed').length + ' fixed, waiting to be checked · ' + S.filter(s => s.status === 'Closed').length + ' closed' : 'Defects with photos – who fixes it, by when'}</small></span></button>`; })()}
     <div class="x-stats" style="margin-top:10px"><div><b>${reps.length}</b><small>Reports</small></div><div><b>${mon.length}</b><small>This month</small></div><div><b>${mon.reduce((n, r) => n + xRepMen(r), 0)}</b><small>Man-days this month</small></div></div>
     <div class="x-list" style="margin-top:10px">${reps.slice(0, 60).map(r => { const w = (r.work || []).map(x => x.text).filter(Boolean), ph = (r.photos || []).filter(p => p.id || p.src).length;
       return `<button class="x-it" data-xdsropen="${esc(r.id)}"><span class="ic in">${esc(String(r.date).slice(8, 10))}</span>
@@ -4193,6 +4199,117 @@ function xVoRegPrint(code){
       <tr><td colspan="5"><b>Total approved (net)</b></td><td class="n"><b>${aed(T.ap)}</b></td><td class="n"><b>${T.days || ''}</b></td></tr></tbody></table>
     <p class="lh-note">Amounts exclude VAT. Omissions are shown with a minus sign.</p>`;
   lhPrint('VARIATIONS REGISTER', [['Project', esc(code)], ['Date', dmy(today())], ['Revised', aed(T.revised)]], body);
+}
+/* ---------- Snag list: defects per project → fixed (after photo) → closed (checked) ---------- */
+const XSN_TRADES = ['Civil / concrete', 'Block work', 'Plaster', 'Tiling', 'Painting', 'Carpentry / doors', 'Aluminium & glass', 'Waterproofing', 'Electrical', 'Plumbing', 'AC', 'Steel / railings', 'External works', 'Cleaning', 'Other'];
+const XSN_ST = { Open: 'Rejected', Reopened: 'Rejected', Fixed: 'Waiting', Closed: 'Approved', Cancelled: 'Cancelled' };
+const xSns = () => X.d.snags || [];
+const xSn = id => xSns().find(s => s.id === id);
+const xSnOpen = s => /Open|Reopened/.test(s.status);
+const xSnLate = s => xSnOpen(s) && s.due && s.due < today();
+const xSnBoss = () => xCanApprove();
+const xSnPh = p => p.src || thumb(p, 300);
+function xSnPhotos(list, edit){
+  return `<div class="x-rc">${(list || []).map((p, i) => `<div class="ph" style="position:relative">${p.id && !p.uploading ? `<a href="${esc(viewUrl(p))}" target="_blank" rel="noopener"><img src="${esc(xSnPh(p))}" alt="Snag photo ${i + 1}"></a>` : `<img src="${esc(p.src || '')}" alt="Uploading" style="opacity:.5">`}
+    ${p.uploading ? '<span class="st" style="position:absolute;left:4px;bottom:4px;font-size:11px;background:#fff;border-radius:4px;padding:0 4px">Uploading…</span>' : ''}
+    ${edit ? `<button class="x" data-xsnphdel="${edit}|${i}" aria-label="Remove photo" style="position:absolute;top:2px;right:2px">×</button>` : ''}</div>`).join('')}
+    ${edit && (list || []).length < 6 ? `<button class="btn sec" data-xsnph="${edit}" style="min-height:80px">+ Photo</button>` : ''}</div>`;
+}
+function xSnList(){
+  X.view = 'sns'; const code = X.snSite || '', F = X.snFilt || (X.snFilt = 'open');
+  const L0 = xSns().filter(s => !code || s.site === code), match = s => F === 'all' ? s.status !== 'Cancelled' : F === 'open' ? xSnOpen(s) : s.status === (F === 'fixed' ? 'Fixed' : 'Closed');
+  const L = L0.filter(match), cnt = k => L0.filter(s => k === 'open' ? xSnOpen(s) : s.status === k).length;
+  const groups = {}; L.forEach(s => { const k = s.loc || 'No location'; (groups[k] = groups[k] || []).push(s); });
+  const tab = (k, l, n) => `<button class="btn ${F === k ? '' : 'sec'}" data-xsnf="${k}" style="flex:1;padding:8px 4px;font-size:13px">${l}${n != null ? ' (' + n + ')' : ''}</button>`;
+  const sites = X.d.sites.filter(s => s.status !== 'Completed' || s.code === code).map(s => s.code);
+  const fixedIds = L0.filter(s => s.status === 'Fixed').map(s => s.id);
+  xMain().innerHTML = `${xCanAdd() || xIsAdmin() ? `<div class="x-big"><button class="in" data-xsnnew>+ Add snag<small>Photo, location, who fixes it</small></button>${code && L0.length ? `<button class="out" data-xsnprint>Print snag list<small>For inspection / handover</small></button>` : ''}</div>` : ''}
+    <select data-xsnsite aria-label="Project" style="margin:10px 0">${['', ...sites].map(c => `<option value="${esc(c)}"${c === code ? ' selected' : ''}>${c ? esc(c) + ' · ' + esc((xSite(c) || {}).client || '') : 'All projects'}</option>`).join('')}</select>
+    <div style="display:flex;gap:6px;margin-bottom:10px">${tab('open', 'Open', cnt('open'))}${tab('fixed', 'Fixed', cnt('Fixed'))}${tab('closed', 'Closed', cnt('Closed'))}${tab('all', 'All')}</div>
+    ${F === 'fixed' && fixedIds.length > 1 && xSnBoss() ? `<button class="btn ok" data-xsncloseall style="width:100%;margin-bottom:10px">Checked on site – close all ${fixedIds.length} fixed</button>` : ''}
+    ${Object.keys(groups).sort().map(k => `<div class="x-day">${esc(k)} · ${groups[k].length}</div><div class="x-list">${groups[k].map(s => { const ph = (s.data.photos || [])[0];
+      return `<button class="x-it${s.status === 'Cancelled' ? ' cx' : ''}" data-xsno="${esc(s.id)}">${ph ? `<img src="${esc(thumb(ph, 120))}" alt="" style="width:44px;height:44px;object-fit:cover;border-radius:10px;flex:none">` : `<span class="ic ${s.prio === 'High' ? '' : 'tr'}">SN</span>`}
+        <span class="t"><b>${esc(s.desc.slice(0, 80))}</b><small>${esc(s.no)}${code ? '' : ' · ' + esc(s.site)}${s.trade ? ' · ' + esc(s.trade) : ''}${s.resp ? ' · ' + esc(s.resp) : ''}</small>
+          <br><span class="x-st ${XSN_ST[s.status] || ''}">${esc(s.status)}</span>${s.prio === 'High' ? ' <span class="x-st Rejected">High</span>' : ''}${xSnLate(s) ? ' <span class="x-st Rejected">Late – ' + dmy(s.due) + '</span>' : s.due && xSnOpen(s) ? ' <small class="hint">fix by ' + dmy(s.due) + '</small>' : ''}</span></button>`; }).join('')}</div>`).join('')
+      || '<div class="empty">No snags here.</div>'}`;
+}
+function xSnNew(keep){
+  const k = keep || {};
+  X.snf = { site: k.site || X.snSite || '', date: today(), loc: k.loc || '', desc: '', trade: k.trade || '', resp: k.resp || '', prio: 'Normal', due: k.due || '', data: { photos: [], source: k.source || '' } };
+  xSnForm();
+}
+function xSnForm(){
+  X.view = 'snf'; const f = X.snf, o = (v, l, cur) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(l)}</option>`;
+  const locs = [...new Set(xSns().filter(s => s.site === f.site && s.loc).map(s => s.loc))].sort();
+  const resps = [...new Set(['Our team', ...xSuppliers().filter(p => /sub/i.test(p.type || '')).map(p => p.name), ...xSns().map(s => s.resp).filter(Boolean)])];
+  xMain().innerHTML = `<div class="x-form"><div class="card"><h2>${f.id ? 'EDIT ' + esc(f.no) : 'NEW SNAG'}</h2><div class="body">
+    <div class="x-two"><div><label for="xsn-site">Project</label><select id="xsn-site" data-xsn="site"${f.id ? ' disabled' : ''}><option value="">Choose…</option>${X.d.sites.filter(s => s.status !== 'Completed' || s.code === f.site).map(s => o(s.code, s.code + ' · ' + (s.client || ''), f.site)).join('')}</select></div>
+      <div><label for="xsn-date">Date found</label><input id="xsn-date" type="date" data-xsn="date" value="${esc(f.date)}"></div></div>
+    <label for="xsn-loc">Location</label><input id="xsn-loc" data-xsn="loc" list="xsn-locs" value="${esc(f.loc)}" placeholder="e.g. GF master bedroom, toilet 2, external wall north"><datalist id="xsn-locs">${locs.map(l => `<option value="${esc(l)}">`).join('')}</datalist>
+    <label for="xsn-desc">What is wrong</label><textarea id="xsn-desc" data-xsn="desc" rows="2" placeholder="e.g. Hollow tile near the door, paint patch on ceiling">${esc(f.desc)}</textarea>
+    <div class="x-sec">Photos</div>${xSnPhotos(f.data.photos, 'form')}
+    <div class="x-two"><div><label for="xsn-trade">Trade</label><select id="xsn-trade" data-xsn="trade"><option value="">–</option>${XSN_TRADES.map(t => o(t, t, f.trade)).join('')}</select></div>
+      <div><label for="xsn-resp">Who fixes it</label><input id="xsn-resp" data-xsn="resp" list="xsn-resps" value="${esc(f.resp)}" placeholder="Our team / subcontractor"><datalist id="xsn-resps">${resps.map(r => `<option value="${esc(r)}">`).join('')}</datalist></div></div>
+    <div class="x-two"><div><label for="xsn-prio">Priority</label><select id="xsn-prio" data-xsn="prio">${['High', 'Normal', 'Low'].map(p => o(p, p, f.prio)).join('')}</select></div>
+      <div><label for="xsn-due">Fix by</label><input id="xsn-due" type="date" data-xsn="due" value="${esc(f.due)}"></div></div>
+    <label for="xsn-src">Found during (optional)</label><input id="xsn-src" data-xsnd="source" value="${esc(f.data.source || '')}" placeholder="e.g. Consultant inspection, client walk-through">
+    <p class="x-err" id="xsn-err"></p></div></div></div>
+    <div class="x-save"><div><button class="btn sec" data-xsnback>Cancel</button>${f.id ? '' : `<button class="btn sec" data-xsnsave="next">Save & add next</button>`}<button class="btn" data-xsnsave="1">Save</button></div></div>`;
+}
+function xSnDetail(id){
+  const s = xSn(id); if (!s) { xGo('sns'); return; }
+  X.view = 'snd'; X.snId = id; const D = s.data || {}, A = X.snAct && X.snAct.id === id ? X.snAct : null, boss = xSnBoss(), mine = s.by === X.d.user.name, canAdd = xCanAdd() || xIsAdmin();
+  const tl = (D.hist || []).slice().reverse();
+  xMain().innerHTML = `<div class="card"><div class="body">
+      <div class="hint">${esc(s.no)} · ${esc(s.site)}${(xSite(s.site) || {}).client ? ' · ' + esc(xSite(s.site).client) : ''}</div>
+      <b style="display:block;font-size:17px;margin:4px 0">${esc(s.desc)}</b>
+      <span class="x-st ${XSN_ST[s.status] || ''}">${esc(s.status)}</span>${s.prio === 'High' ? ' <span class="x-st Rejected">High priority</span>' : ''}${xSnLate(s) ? ' <span class="x-st Rejected">Late</span>' : ''}
+      <dl class="x-dl" style="margin-top:12px">${s.loc ? `<dt>Location</dt><dd>${esc(s.loc)}</dd>` : ''}${s.trade ? `<dt>Trade</dt><dd>${esc(s.trade)}</dd>` : ''}${s.resp ? `<dt>Who fixes it</dt><dd>${esc(s.resp)}</dd>` : ''}
+        ${s.due ? `<dt>Fix by</dt><dd>${dmy(s.due)}</dd>` : ''}<dt>Found</dt><dd>${dmy(s.date)} by ${esc(s.by)}${D.source ? ' · ' + esc(D.source) : ''}</dd>
+        ${D.fixBy ? `<dt>Fixed</dt><dd>${esc(D.fixBy)} · ${dmy(D.fixAt)}${D.fixNote ? ' · ' + esc(D.fixNote) : ''}</dd>` : ''}${D.closeBy ? `<dt>Closed</dt><dd>${esc(D.closeBy)} · ${dmy(D.closeAt)}</dd>` : ''}</dl>
+      ${(D.photos || []).length ? `<div class="x-sec">Before</div>${xSnPhotos(D.photos)}` : ''}
+      ${(D.fixPhotos || []).length ? `<div class="x-sec">After</div>${xSnPhotos(D.fixPhotos)}` : ''}
+      ${tl.length ? `<details class="x-fold" style="margin-top:10px"><summary>History<span>${tl.length}</span></summary><div>${tl.map(h => `<div class="x-vrow"><span>${esc(h.a)}${h.note ? ` <small class="hint">· ${esc(h.note)}</small>` : ''}</span><small>${esc(h.who)} · ${dmy(h.at)}</small></div>`).join('')}</div></details>` : ''}
+    </div></div>
+    ${A ? `<div class="card" style="border:2px solid var(--ok)"><div class="body"><b>Mark ${esc(s.no)} as fixed</b>
+      <div class="x-sec">After photos</div>${xSnPhotos(A.photos, 'fix')}
+      <label for="xsa-note">Note (optional)</label><input id="xsa-note" data-xsna="note" value="${esc(A.note)}" placeholder="What was done">
+      <div class="x-ap-btns" style="grid-template-columns:1fr 1.4fr;margin-top:10px"><button class="btn sec" data-xsnaclose>Back</button><button class="btn ok" data-xsnfixgo>Fixed</button></div></div></div>`
+    : `<div class="x-save"><div><button class="btn sec" data-xsnback>Back</button>
+      ${xSnOpen(s) && canAdd && (mine || boss) ? `<button class="btn sec" data-xsnedit>Edit</button>` : ''}
+      ${xSnOpen(s) && canAdd ? `<button class="btn ok" data-xsnfix>Fixed</button>` : ''}
+      ${(s.status === 'Fixed' && (boss || mine)) || (xSnOpen(s) && boss) ? `<button class="btn ok" data-xsnst="Closed">${s.status === 'Fixed' ? 'Checked – close' : 'Close'}</button>` : ''}
+      ${/Fixed|Closed/.test(s.status) && canAdd ? `<button class="btn danger" data-xsnst="Reopened">Reopen</button>` : ''}
+      ${xSnOpen(s) && (boss || mine) ? `<button class="btn sec" data-xsnst="Cancelled" style="color:var(--danger)">Not a snag</button>` : ''}</div></div>`}`;
+  $('exp').scrollTop = A ? $('exp').scrollHeight : 0;
+}
+async function xSnSetStatus(ids, status, info, btn){
+  if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+  try { X.d = await server('expSnagStatus', ids, status, info, X.pin); keep('exp.cache', X.d); X.snAct = null;
+    toast(ids.length > 1 ? ids.length + ' snags ' + status.toLowerCase() : xSn(ids[0]).no + ' – ' + status.toLowerCase());
+    if (ids.length > 1) xSnList(); else xSnDetail(ids[0]); }
+  catch (e) { toast(errText(e)); if (btn) { btn.disabled = false; btn.textContent = 'Try again'; } }
+}
+/* A4 snag list for the consultant / client, with before & after photos */
+async function xSnPrint(code){
+  const s = xSite(code) || {}, F = X.snFilt || 'open';
+  const L = xSns().filter(x => x.site === code && (F === 'all' ? x.status !== 'Cancelled' : F === 'open' ? xSnOpen(x) : x.status === (F === 'fixed' ? 'Fixed' : 'Closed')))
+    .sort((a, b) => (a.loc || '').localeCompare(b.loc || '') || a.no.localeCompare(b.no));
+  const pics = {}; L.forEach(x => [(x.data.photos || [])[0], (x.data.fixPhotos || [])[0]].forEach(p => { if (p && p.id) pics[p.id] = thumb(p, 400); }));
+  const ids = Object.keys(pics).slice(0, 60);
+  if (ids.length) { toast('Preparing photos…'); const parts = []; for (let i = 0; i < ids.length; i += 6) parts.push(ids.slice(i, i + 6));
+    const got = await Promise.all(parts.map(p => server('weekPhotos', p, X.pin).catch(() => ({})))); got.forEach(g => Object.assign(pics, g || {})); }
+  const img = p => p && p.id ? `<img src="${esc(pics[p.id] || thumb(p, 400))}" alt="" style="width:30mm;height:22mm;object-fit:cover;border-radius:1.5mm;display:block">` : '';
+  const n = k => L.filter(x => k === 'open' ? xSnOpen(x) : x.status === k).length;
+  const body = `<div class="lh-grid"><div class="lh-card"><small>Project</small><b>${esc(s.project || code)}</b><div>${esc(s.client || '')}</div><div>${esc([s.plot ? 'Plot ' + s.plot : '', s.location].filter(Boolean).join(', '))}</div>${s.consultant ? `<div>Consultant: ${esc(s.consultant)}</div>` : ''}</div>
+      <div class="lh-card"><small>Snags in this list</small><b>${L.length} item${L.length === 1 ? '' : 's'}</b><div>Open ${n('open')} · Fixed ${n('Fixed')} · Closed ${n('Closed')}</div><div>High priority open: ${L.filter(x => xSnOpen(x) && x.prio === 'High').length}</div></div></div>
+    <table class="lh-tb"><thead><tr><th style="width:17mm">No.</th><th>Location / snag</th><th style="width:28mm">Trade / by</th><th style="width:18mm">Status</th><th style="width:31mm">Before</th><th style="width:31mm">After</th></tr></thead><tbody>
+      ${L.map(x => `<tr><td style="white-space:nowrap">${esc(x.no.split('/').pop())}${x.prio === 'High' ? '<br><b style="color:#a93226">High</b>' : ''}</td>
+        <td><b>${esc(x.loc || '')}</b>${x.loc ? '<br>' : ''}${esc(x.desc)}${x.due && xSnOpen(x) ? `<br><small style="color:#5d6a7e">Fix by ${dmy(x.due)}</small>` : ''}</td>
+        <td>${esc(x.trade || '')}${x.resp ? '<br><small>' + esc(x.resp) + '</small>' : ''}</td><td>${esc(x.status)}${x.data.fixAt ? '<br><small>' + dmy(x.data.fixAt) + '</small>' : ''}</td>
+        <td>${img((x.data.photos || [])[0])}</td><td>${img((x.data.fixPhotos || [])[0])}</td></tr>`).join('')}</tbody></table>
+    <div class="lh-sig" style="grid-template-columns:1fr 1fr 1fr"><div>Contractor<small>Al Tarwi Building Contracting</small></div><div>Consultant<small>${esc(s.consultant || '')}</small></div><div>Client<small>${esc(s.client || '')}</small></div></div>`;
+  lhPrint('SNAG LIST', [['Project', esc(code)], ['Date', dmy(today())], ['Showing', F === 'all' ? 'All' : F === 'open' ? 'Open' : F === 'fixed' ? 'Fixed' : 'Closed']], body);
 }
 /* Money: client documents, payments, costs, expenses (admin / MD) */
 function xProjMoney(code){
@@ -5657,6 +5774,40 @@ $('exp').addEventListener('click', async e => {
   if (D.xweek) { X.siteCode = D.xweek; X.wkMon = xWkMon(today()); return xGo('weekly'); }
   if (D.xwkmove) { X.wkMon = xAddDays(X.wkMon, +D.xwkmove); if (X.wkMon > xWkMon(today())) X.wkMon = xWkMon(today()); xWeekly(X.siteCode); return; }
   if ('xwkprint' in D) { b.disabled = true; try { await xWkPrint(X.siteCode); } finally { b.disabled = false; } return; }
+  /* snag list */
+  if ('xsns' in D) { X.snSite = D.xsns || ''; X.snFilt = 'open'; return xGo('sns'); }
+  if (D.xsnf) { X.snFilt = D.xsnf; xSnList(); return; }
+  if ('xsnnew' in D) { xSnNew(); return; }
+  if ('xsnback' in D) { X.snf = null; X.snAct = null; if (!xBack()) xGo('sns'); return; }
+  if (D.xsnph) { X.snPh = D.xsnph; $('x-photo').click(); return; }
+  if (D.xsnphdel) { const [w, i] = D.xsnphdel.split('|'); (w === 'form' ? X.snf.data.photos : X.snAct.photos).splice(+i, 1); w === 'form' ? xSnForm() : xSnDetail(X.snId); return; }
+  if (D.xsnsave && X.snf) { const f = X.snf, err = $('xsn-err');
+    if (!f.site) { err.textContent = 'Choose the project.'; return; }
+    if (!String(f.desc || '').trim()) { err.textContent = 'Describe the snag.'; return; }
+    if (f.data.photos.some(p => p.uploading)) { err.textContent = 'Wait for the photo to finish uploading.'; return; }
+    b.disabled = true; b.textContent = 'Saving…';
+    try { const before = new Set(xSns().map(s => s.id));
+      X.d = await server('expSaveSnag', Object.assign({}, f, { data: { source: f.data.source, photos: f.data.photos.filter(p => p.id).map(p => ({ id: p.id })) } }), X.pin); keep('exp.cache', X.d);
+      const s = f.id ? xSn(f.id) : xSns().find(x => !before.has(x.id)); toast((s ? s.no : 'Snag') + ' saved');
+      if (D.xsnsave === 'next') { X.snSite = f.site; xSnNew({ site: f.site, loc: f.loc, trade: f.trade, resp: f.resp, due: f.due, source: f.data.source }); $('xsn-desc').focus(); return; }
+      X.snf = null; if (s) { X.snId = s.id; X.snSite = s.site; xGo('snd'); } else xGo('sns'); }
+    catch (er) { err.textContent = errText(er); b.disabled = false; b.textContent = 'Try again'; }
+    return; }
+  if (D.xsno) { X.snAct = null; X.snId = D.xsno; return xGo('snd'); }
+  if ('xsnedit' in D) { const s = xSn(X.snId); X.snf = { id: s.id, no: s.no, site: s.site, date: s.date, loc: s.loc, desc: s.desc, trade: s.trade, resp: s.resp, prio: s.prio || 'Normal', due: s.due, data: { source: s.data.source || '', photos: (s.data.photos || []).map(p => ({ id: p.id })) } }; xSnForm(); return; }
+  if ('xsnfix' in D) { X.snAct = { id: X.snId, photos: [], note: '' }; xSnDetail(X.snId); return; }
+  if ('xsnaclose' in D) { X.snAct = null; xSnDetail(X.snId); return; }
+  if ('xsnfixgo' in D && X.snAct) { const A = X.snAct; if (A.photos.some(p => p.uploading)) { toast('Wait for the photo to finish uploading'); return; }
+    if (!A.photos.length && !await ask('No "after" photo. Mark it fixed anyway?', 'Mark fixed')) return;
+    return xSnSetStatus([X.snId], 'Fixed', { note: A.note, photos: A.photos.filter(p => p.id).map(p => ({ id: p.id })) }, b); }
+  if (D.xsnst) { const s = xSn(X.snId), st = D.xsnst;
+    if (st === 'Reopened') { const r = prompt('Reopen ' + s.no + '? Write what is still wrong:'); if (r == null) return; if (!r.trim()) { toast('Write what is still wrong'); return; } return xSnSetStatus([s.id], st, { note: r }, b); }
+    if (st === 'Cancelled' && !await ask(s.no + ' is not a snag – remove it from the list?', 'Remove')) return;
+    if (st === 'Closed' && s.status !== 'Fixed' && !await ask('Close ' + s.no + ' without it being marked fixed?', 'Close')) return;
+    return xSnSetStatus([s.id], st, {}, b); }
+  if ('xsncloseall' in D) { const ids = xSns().filter(s => s.status === 'Fixed' && (!X.snSite || s.site === X.snSite)).map(s => s.id);
+    if (!await ask(`Close all ${ids.length} fixed snags? Do this after checking them on site.`, 'Close all')) return; return xSnSetStatus(ids, 'Closed', { note: 'Checked on site' }, b); }
+  if ('xsnprint' in D) { b.disabled = true; try { await xSnPrint(X.snSite); } finally { b.disabled = false; } return; }
   /* variations log */
   if ('xvos' in D) { X.voSite = D.xvos || ''; return xGo('vos'); }
   if ('xvonew' in D) { X.vf = { site: X.voSite || '', date: today(), title: '', kind: 'Addition', amount: '', data: { reason: 'Client request' } }; xVoForm(); return; }
@@ -5805,6 +5956,10 @@ $('exp').addEventListener('click', async e => {
 $('exp').addEventListener('input', e => {
   const t = e.target;
   if ('xwknote' in t.dataset && X.siteCode && X.wkMon) { keep(xWkNoteKey(X.siteCode, X.wkMon), t.value); return; }
+  if (t.dataset.xsn && X.snf) { X.snf[t.dataset.xsn] = t.value; if (t.dataset.xsn === 'site' && !X.snf.id) xSnForm(); return; }
+  if (t.dataset.xsnd && X.snf) { X.snf.data[t.dataset.xsnd] = t.value; return; }
+  if ('xsnsite' in t.dataset) { X.snSite = t.value; xSnList(); return; }
+  if (t.dataset.xsna && X.snAct) { X.snAct[t.dataset.xsna] = t.value; return; }
   if (t.dataset.xvf && X.vf) { X.vf[t.dataset.xvf] = t.value; if (t.dataset.xvf === 'amount') xVoWords(); if (t.dataset.xvf === 'site' && !X.vf.id) xVoForm(); return; }
   if (t.dataset.xvd && X.vf) { X.vf.data[t.dataset.xvd] = t.value; return; }
   if ('xvosite' in t.dataset) { X.voSite = t.value; xVoList(); return; }
@@ -5908,6 +6063,18 @@ $('exp').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id
   if (v) { X.deep = v; history.replaceState(null, '', location.pathname + location.search); setTimeout(openExp, 500); } }
 $('x-photo').onchange = async e => {
   const file = e.target.files[0]; e.target.value = '';
+  if (X.snPh && !((X.snPh === 'form' && X.view === 'snf' && X.snf) || (X.snPh === 'fix' && X.view === 'snd' && X.snAct))) X.snPh = '';   // picker was cancelled earlier
+  if (X.snPh) {                       // snag photo: before (form) or after (fixed)
+    const mode = X.snPh; X.snPh = ''; if (!file) return;
+    if (!/^image\//.test(file.type)) { toast('Choose a photo'); return; }
+    const list = mode === 'form' ? X.snf && X.snf.data.photos : X.snAct && X.snAct.photos; if (!list) return;
+    const redraw = () => { if (mode === 'form' && X.view === 'snf') xSnForm(); else if (mode === 'fix' && X.view === 'snd') xSnDetail(X.snId); };
+    const p = { uploading: true, src: '' }; list.push(p);
+    try { p.src = await shrink(file, 1600, 0.75); redraw();
+      const r = await server('uploadPhoto', p.src, 'snag-' + Date.now() + '.jpg', X.pin); p.id = r.id; p.uploading = false; redraw(); }
+    catch (er) { list.splice(list.indexOf(p), 1); redraw(); toast('Photo not uploaded: ' + errText(er)); }
+    return;
+  }
   if (file && !X.f && X.addRc) {   // add a receipt to a saved entry (missing receipts list / entry details)
     const id = X.addRc; X.addRc = ''; toast('Uploading receipt…');
     try { const r = await server('expUpload', await shrink(file, 1600, 0.75), X.pin);
