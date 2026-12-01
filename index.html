@@ -4965,11 +4965,25 @@ function xDxList(){
     ${!act.length ? `<div class="empty">${xDxs().length ? 'Nothing here.' : 'No documents yet. Add the trade licence, insurances, visas and vehicle registrations – the app reminds you before they expire.'}</div>` : ''}
     ${old.length ? `<details class="x-fold" style="margin-top:10px"><summary>Renewed / no longer needed<span>${old.length}</span></summary><div class="x-list">${old.map(xDxRow).join('')}</div></details>` : ''}`;
 }
+const xDxScanIn = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*,application/pdf', hidden: true });
+document.body.appendChild(xDxScanIn);
+xDxScanIn.onchange = async () => {
+  const file = xDxScanIn.files[0]; xDxScanIn.value = ''; const f = X.dxf; if (!file || !f) return;
+  toast('Reading the document…');
+  try { const r = await server('expScan', await docScan(file, 2200, 0.85), 'expiry', X.pin), o = r.data || {}, dt = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? v : '';
+    f.data.file = r.id;
+    const types = Object.values(XDX_TYPES).flat(), ty = types.find(x => x.toLowerCase() === String(o.type || '').toLowerCase()) || types.find(x => String(o.type || '').toLowerCase() && x.toLowerCase().indexOf(String(o.type).toLowerCase().split(' ')[0]) >= 0);
+    if (ty) f.type = ty; if (o.name) f.name = String(o.name).trim(); if (o.number) f.num = String(o.number).trim(); if (o.owner && !f.owner) f.owner = String(o.owner).trim();
+    if (dt(o.issue)) f.issue = o.issue; if (dt(o.expiry)) f.expiry = o.expiry;
+    xDxForm(); toast(r.data ? 'Read – check the details, then Save' : 'Scan attached, but it could not be read – type the details'); }
+  catch (er) { toast('Not read: ' + errText(er)); }
+};
 function xDxForm(){
   X.view = 'dxf'; const f = X.dxf, o = (v, l, cur) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(l)}</option>`;
   const grp = xDxGroup(f.type), owners = grp === 'Staff' ? X.d.staff || [] : grp === 'Vehicle' ? X.d.vehicles || [] : grp === 'Project' ? X.d.sites.map(s => s.code + ' – ' + (s.client || '')) : ['Al Tarwi Building Contracting'];
   const ownLbl = { Company: 'Company', Staff: 'Staff member', Vehicle: 'Vehicle / equipment', Project: 'Project' }[grp] || 'For';
   xMain().innerHTML = `<div class="x-form"><div class="card"><h2>${f.id ? 'EDIT DOCUMENT' : 'NEW DOCUMENT'}</h2><div class="body">
+    <button type="button" class="btn sec" data-xdxscan style="width:100%;margin-bottom:10px">${f.data.file ? '✓ Scan attached · scan again' : 'Scan document – fills the form'}</button>
     <label for="xdx-type">Type</label><select id="xdx-type" data-xdx="type">${Object.keys(XDX_TYPES).map(g => `<optgroup label="${g}">${XDX_TYPES[g].map(t => o(t, t, f.type)).join('')}</optgroup>`).join('')}</select>
     <label for="xdx-name">Document name</label><input id="xdx-name" data-xdx="name" value="${esc(f.name)}" placeholder="e.g. Trade licence, Visa – Ravi Kumar">
     <label for="xdx-owner">${ownLbl}</label><input id="xdx-owner" data-xdx="owner" list="xdx-owners" value="${esc(f.owner)}"><datalist id="xdx-owners">${owners.map(n => `<option value="${esc(n)}">`).join('')}</datalist>
@@ -4979,7 +4993,7 @@ function xDxForm(){
     <label for="xdx-remind">Remind me (days before)</label><select id="xdx-remind" data-xdx="remind">${[7, 15, 30, 45, 60, 90].map(n => o(String(n), n + ' days', String(f.remind))).join('')}</select>
     <label for="xdx-where">Where the original / scan is kept (optional)</label><input id="xdx-where" data-xdxd="where" value="${esc(f.data.where || '')}" placeholder="e.g. Office file 3, Google Drive › Licences">
     <label for="xdx-notes">Notes (optional)</label><textarea id="xdx-notes" data-xdxd="notes" rows="2" placeholder="Renewal steps, who to call, fees…">${esc(f.data.notes || '')}</textarea>
-    <p class="hint">Scans of passports and IDs are not stored in the app – keep them in a private folder and write where above.</p>
+    <p class="hint">The scan is kept private on Google Drive – only the admin / MD can open it. Check the dates the scan filled in before saving.</p>
     <p class="x-err" id="xdx-err"></p></div></div></div>
     <div class="x-save"><div><button class="btn sec" data-xdxback>Cancel</button><button class="btn" data-xdxsave>${f.id ? 'Save changes' : 'Save'}</button></div></div>`;
 }
@@ -4989,7 +5003,7 @@ function xDxDetail(id){
   const prev = D.renewedFrom ? xDx(D.renewedFrom) : null, next = D.renewedTo ? xDx(D.renewedTo) : null, tl = (D.hist || []).slice().reverse();
   xMain().innerHTML = `<div class="card"><div class="body">
       <div class="hint">${esc(x.type)} · ${esc(xDxGroup(x.type))}</div>
-      <b style="display:block;font-size:18px;margin:4px 0">${esc(x.name)}${x.owner ? ' · ' + esc(x.owner) : ''}</b>
+      <b style="display:block;font-size:18px;margin:4px 0">${esc(x.name)}${x.owner ? ' · ' + esc(x.owner) : ''}</b>${D.file && /Admin|Approver/.test(X.d.user.role) ? `<a href="#" class="btn sec" data-xpopen="${esc(D.file)}" style="display:inline-block;margin:4px 0 6px;text-decoration:none">View scan</a>` : ''}
       <span class="x-st" style="background:${xDxCol(x)};color:#fff">${esc(xDxState(x))}</span>
       <div style="font-size:22px;font-weight:800;margin:10px 0;color:${xDxCol(x)}">${dmy(x.expiry)} <small style="font-size:14px">${x.status === 'Active' ? xDxWhen(x) : ''}</small></div>
       <dl class="x-dl">${x.num ? `<dt>Number</dt><dd>${esc(x.num)}</dd>` : ''}${x.issue ? `<dt>Issued</dt><dd>${dmy(x.issue)}</dd>` : ''}<dt>Reminder</dt><dd>${x.remind} days before</dd>
@@ -6746,6 +6760,7 @@ $('exp').addEventListener('click', async e => {
   if ('xdxg' in D) { X.dxGroup = D.xdxg; xDxList(); return; }
   if ('xdxnew' in D) { X.dxf = { type: 'Trade licence', name: 'Trade licence', owner: 'Al Tarwi Building Contracting', num: '', issue: '', expiry: '', remind: '30', data: {} }; xDxForm(); return; }
   if ('xdxback' in D) { X.dxf = null; X.dxAct = null; if (!xBack()) xGo('dxs'); return; }
+  if ('xdxscan' in D && X.dxf) { xDxScanIn.click(); return; }
   if ('xdxsave' in D && X.dxf) { const f = X.dxf, err = $('xdx-err');
     if (!String(f.name || '').trim()) { err.textContent = 'Write the document name.'; return; }
     if (!f.expiry) { err.textContent = 'Enter the expiry date.'; return; }
