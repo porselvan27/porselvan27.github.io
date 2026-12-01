@@ -3814,7 +3814,7 @@ function xChqDetail(id){
       <div class="x-sec">History</div><ol class="x-tl">${(c.history || []).map(h => `<li class="${/Bounced|Cancel|Return/.test(h.a) ? 'bad' : /Cleared/.test(h.a) ? 'ok' : ''}"><b>${esc(h.a)}</b><small>${esc(h.who || '')} · ${dmy(h.at)} ${String(h.at).slice(11, 16)}</small>${h.note ? `<div class="hint">${esc(h.note)}</div>` : ''}</li>`).join('')}</ol>
     </div></div>
     <div class="x-save"><div><button class="btn sec" data-xchqback>Back</button>${t ? `<button class="btn sec" data-xopen="${esc(t.id)}">Open ${esc(t.voucher)}</button>` : ''}${xChqOk() && !c.voucher ? `<button class="btn sec" data-xchqedit="${esc(c.id)}">Edit</button>` : ''}
-      ${xIsAdmin() && !c.voucher && c.dir === 'Received' && !/Bounced|Cancelled|Returned/.test(c.status) ? `<button class="btn ok" data-xchqrec="${esc(c.id)}">Record client receipt</button>` : ''}</div></div>`;
+      ${xIsAdmin() && !c.voucher && c.dir === 'Received' && !/Bounced|Cancelled|Returned/.test(c.status) ? `<button class="btn ok" data-xchqrec="${esc(c.id)}">Record client receipt</button>` : ''}${xChqOk() && !c.voucher && c.dir === 'Issued' && !/Bounced|Cancelled|Returned/.test(c.status) ? `<button class="btn ok" data-xchqpay="${esc(c.id)}">Record supplier payment</button>` : ''}</div></div>`;
   $('exp').scrollTop = 0;
 }
 function xChqForm(dir, id, keep){
@@ -4210,7 +4210,7 @@ function xNewMenu(){
       xCanAdd() ? it('data-xnew="RECOVERY"', 'AR', 'g', 'Staff paid back an advance', 'Salary deduction or cash returned') : ''])
     + (xChqOk() ? grp('Bank & cheques', [
       it('data-xchqscan="Received"', '▣', '', 'Scan client cheques', 'One or many cheques at once – they go to the cheque register'),
-      it('data-xchqnew="Issued"', '✎', '', 'A cheque we wrote (not for an expense)', 'Security or deposit cheque'),
+      it('data-xchqnew="Issued"', '✎', '', 'A cheque we wrote (not for an expense)', 'Security / deposit cheque only. To pay a supplier: I paid for something → Cheque'),
       xIsAdmin() ? it('data-xnew="BANK"', 'BK', '', 'Bank deposit, transfer or charges', 'Cash put in the bank, money between accounts, bank fees') : '',
       xIsAdmin() ? it('data-xnewstmt="bank"', '≡', '', 'Check bank statement', "Open the bank's Excel/CSV file – read on this phone only") : '',
       xIsAdmin() ? it('data-xnewstmt="supplier"', '≡', '', 'Check supplier statement', 'Photo, PDF or Excel – finds missing bills and payments') : '']) : '')
@@ -6650,6 +6650,11 @@ $('exp').addEventListener('click', async e => {
     X.preRec = { alloc: c.site || '', party: c.party || xSite(c.site).client || '', amount: xr2(c.amount).toFixed(2), method: 'Cheque', chqNo: c.no, chqDate: c.date, ref: c.dBank || '', bank: c.account || '', linkChq: c.id,
       receipts: c.photo && c.photo.id ? [{ id: c.photo.id }] : [] };
     return xNew('CLIENT RECEIPT'); }
+  if (D.xchqpay) { const c = (X.d.cheques || []).find(x => x.id === D.xchqpay); if (!c) return;
+    let owe = 0; try { owe = xLedger(c.party).bal || 0; } catch (e) {}
+    X.preRec = { alloc: c.site || '', party: c.party || '', amount: xr2(c.amount).toFixed(2), method: 'Cheque', chqNo: c.no, chqDate: c.date, bank: c.account || '', linkChq: c.id, onAcct: owe > 0.5,
+      receipts: c.photo && c.photo.id ? [{ id: c.photo.id }] : [] };
+    return xNew('EXPENSE'); }
   if (D.xchqnew) return xChqForm(D.xchqnew);
   if (D.xchqedit) return xChqForm(null, D.xchqedit);
   if ('xchqprint' in D) return xChqPrint();
