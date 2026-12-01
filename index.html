@@ -3684,6 +3684,8 @@ function xSiteForm(code){
     </div></div>
     <div class="card"><h2>PROGRAMME (GANTT CHART)</h2><div class="body">
       <div class="x-two">${f('pstart', 'Project start date', '', 'type="date"')}${f('pmonths', 'Duration (months)', 'e.g. 12', 'type="number" min="1" max="60" step="0.5" inputmode="decimal"')}</div>
+      <div class="x-two">${f('eot', 'EOT approved (days)', '0', 'type="number" min="0" max="999" inputmode="numeric"')}${f('eotRef', 'EOT reference', 'e.g. consultant letter no. / date')}</div>
+      <p class="hint" style="margin:0 0 6px">Extension of time approved by the consultant / client. It moves the planned completion date (project page and client page).</p>
       <p class="hint" id="xs-phint" style="margin:0"></p></div></div>
     ${m ? `<div class="x-stats"><div><b>${aed(m.inv)}</b><small>Invoiced</small></div><div><b>${aed(m.rec)}</b><small>Received</small></div><div><b class="${m.due > 0 ? 'neg' : ''}">${aed(m.due)}</b><small>Outstanding</small></div></div>
       ${m.cert ? `<p class="hint">Last certificate ${esc(m.cert.no)} (${dmy(m.cert.date)}): work done ${aed(m.cert.data.workDone)} · ${m.cert.data.pct || 0}%.</p>` : ''}` : ''}
@@ -4398,7 +4400,7 @@ function xProjOverview(code, reps, L){
       <button class="out" data-xltrsitenew="${esc(code)}">+ Letter / report<small>EOT, NCR, RFI…</small></button></div>
     ${sst ? `<button class="card" data-xptab="prog" style="display:block;width:100%;text-align:left;margin:10px 0;border:0;cursor:pointer"><div class="body">
         <div class="x-vrow"><span>Work done (programme)</span><b>${sst.actual}% <small class="hint">· planned ${sst.plan}%</small></b></div>${xBar(sst.actual, 100)}
-        <small class="hint">Finish ${dmy(sst.finish)} · ${sst.diff >= 0 ? 'on / ahead of schedule' : 'behind by ' + (-sst.diff) + '%'} · tap for progress & Gantt</small></div></button>`
+        <small class="hint">Finish ${dmy(sst.finish)}${s.eot ? ' · EOT +' + s.eot + ' days → ' + dmy(xAddDays(sst.finish, s.eot)) : ''} · ${sst.diff >= 0 ? 'on / ahead of schedule' : 'behind by ' + (-sst.diff) + '%'} · tap for progress & Gantt</small></div></button>`
       : `<button class="btn sec" data-xptab="prog" style="width:100%;margin:10px 0">Set up progress & Gantt for this project</button>`}
     ${money}
     <div class="x-stats" style="margin-top:8px"><div><b>${reps.length}</b><small>Daily reports</small></div><div><b>${wk.reduce((n, r) => n + xRepMen(r), 0)}</b><small>Man-days, last 7 days</small></div>
