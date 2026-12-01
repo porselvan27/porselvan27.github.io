@@ -2301,6 +2301,7 @@ const aed = n => (+n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, m
 const dmy = d => d ? String(d).slice(0, 10).split('-').reverse().join('-') : '';
 const xr2 = v => Math.round(toNum(v) * 100) / 100;
 const xIsAdmin = () => X.d && X.d.user.role === 'Admin';
+const xChqOk = () => !!(X.d && X.d.user && (X.d.user.role === 'Admin' || X.d.user.chq));   // admin + cheque users (Settings: chequeUsers)
 const xSeesAll = () => X.d && /Admin|Approver|Viewer/.test(X.d.user.role);
 const xCanAdd = () => X.d && X.d.user.role !== 'Viewer' && X.d.user.role !== 'Approver';
 const xCanBill = () => X.d && /Admin|Approver/.test(X.d.user.role);        // supplier bills, suppliers list
@@ -2601,6 +2602,7 @@ function xHome(){
           tile('data-x="chq"', '--i-file', 'Cheques', pch.length ? pch.length + ' not cleared' + (pch.filter(xChqDue).length ? ' · ' + pch.filter(xChqDue).length + ' due soon' : '') : 'Nothing waiting'),
           (() => { const owe = xSuppliers().reduce((s, p) => s + Math.max(0, p.bal), 0);
             return tile('data-x="supp"', '--i-users', 'Suppliers & subcontractors', owe > 0.5 ? 'We owe AED ' + aed(owe) + ' · statements' : 'Add · bills · statements'); })()]) : '')
+        + (!xSeesAll() && xChqOk() ? sec('Cheques', [tile('data-x="chq"', '--i-file', 'Cheques', pch.length ? pch.length + ' not cleared' : 'Cheque register')]) : '')
         + sec('Projects', [
           tile('data-x="sites"', '--i-pin', 'Projects', d.sites.filter(s => s.status !== 'Completed').length + ' active · daily reports, letters, money'),
           (() => { const L = (d.letters || []).filter(l => l.status !== 'Cancelled'), open = L.filter(l => /Draft|Sent/.test(l.status)).length;
@@ -3788,7 +3790,7 @@ function xChq(){
         <span class="t"><b>${esc(c.party || '–')}</b><small>Chq ${esc(c.no)} · ${dmy(c.date)}${c.account ? ' · ' + esc(c.account) : ''}${c.site ? ' · ' + esc(c.site) : ''}</small><br>
         <span class="x-st ${c.status === 'Cleared' ? 'Approved' : /Bounced|Returned|Cancelled/.test(c.status) ? 'Rejected' : 'Pending'}">${esc(c.status)}</span>${due ? ` <span class="x-st Rejected">${late ? 'Date passed' : 'Due soon'}</span>` : ''}</span>
         <span class="a ${dir === 'Issued' ? 'out' : 'in'}">${aed(c.amount)}</span></button>`; }).join('') || '<div class="empty">No cheques here.</div>'}</div>
-    <div class="x-save"><div><button class="btn sec" data-xback="home">Back</button><button class="btn sec" data-xchqprint>Print</button>${xIsAdmin() ? `<button class="btn sec" data-xchqnew="${dir}">Add</button><button class="btn" data-xchqscan="${dir}">Scan cheques</button>` : ''}</div></div>`;
+    <div class="x-save"><div><button class="btn sec" data-xback="home">Back</button><button class="btn sec" data-xchqprint>Print</button>${xChqOk() ? `<button class="btn sec" data-xchqnew="${dir}">Add</button><button class="btn" data-xchqscan="${dir}">Scan cheques</button>` : ''}</div></div>`;
 }
 const XCHQ_NEXT = { Issued: ['Presented', 'Cleared', 'Bounced', 'Cancelled'], Presented: ['Cleared', 'Bounced'], Received: ['Deposited', 'Cleared', 'Bounced', 'Returned'], Deposited: ['Cleared', 'Bounced'], Bounced: ['Cancelled', 'Returned'] };
 function xChqDetail(id){
@@ -3811,7 +3813,7 @@ function xChqDetail(id){
         <div class="x-ap-btns" style="grid-template-columns:repeat(${next.length},1fr);margin-top:10px">${next.map(s => `<button class="btn ${s === 'Cleared' ? 'ok' : /Bounced|Cancelled|Returned/.test(s) ? 'danger' : 'sec'}" data-xqst="${s}">${s}</button>`).join('')}</div>` : ''}
       <div class="x-sec">History</div><ol class="x-tl">${(c.history || []).map(h => `<li class="${/Bounced|Cancel|Return/.test(h.a) ? 'bad' : /Cleared/.test(h.a) ? 'ok' : ''}"><b>${esc(h.a)}</b><small>${esc(h.who || '')} · ${dmy(h.at)} ${String(h.at).slice(11, 16)}</small>${h.note ? `<div class="hint">${esc(h.note)}</div>` : ''}</li>`).join('')}</ol>
     </div></div>
-    <div class="x-save"><div><button class="btn sec" data-xchqback>Back</button>${t ? `<button class="btn sec" data-xopen="${esc(t.id)}">Open ${esc(t.voucher)}</button>` : ''}${xIsAdmin() && !c.voucher ? `<button class="btn sec" data-xchqedit="${esc(c.id)}">Edit</button>` : ''}
+    <div class="x-save"><div><button class="btn sec" data-xchqback>Back</button>${t ? `<button class="btn sec" data-xopen="${esc(t.id)}">Open ${esc(t.voucher)}</button>` : ''}${xChqOk() && !c.voucher ? `<button class="btn sec" data-xchqedit="${esc(c.id)}">Edit</button>` : ''}
       ${xIsAdmin() && !c.voucher && c.dir === 'Received' && !/Bounced|Cancelled|Returned/.test(c.status) ? `<button class="btn ok" data-xchqrec="${esc(c.id)}">Record client receipt</button>` : ''}</div></div>`;
   $('exp').scrollTop = 0;
 }
@@ -4206,12 +4208,12 @@ function xNewMenu(){
       xCanAdd() ? it('data-xnew="CASH RECEIVED"', '+', 'g', 'I received cash', 'Cash from the MD, ATM or the office into your cash box') : '',
       xIsAdmin() ? it('data-xnew="CLIENT RECEIPT"', '+', 'g', 'A client paid us', 'Transfer, cheque or cash – linked to their invoice, receipt voucher ready') : '',
       xCanAdd() ? it('data-xnew="RECOVERY"', 'AR', 'g', 'Staff paid back an advance', 'Salary deduction or cash returned') : ''])
-    + (xIsAdmin() ? grp('Bank & cheques', [
+    + (xChqOk() ? grp('Bank & cheques', [
       it('data-xchqscan="Received"', '▣', '', 'Scan client cheques', 'One or many cheques at once – they go to the cheque register'),
       it('data-xchqnew="Issued"', '✎', '', 'A cheque we wrote (not for an expense)', 'Security or deposit cheque'),
-      it('data-xnew="BANK"', 'BK', '', 'Bank deposit, transfer or charges', 'Cash put in the bank, money between accounts, bank fees'),
-      it('data-xnewstmt="bank"', '≡', '', 'Check bank statement', "Open the bank's Excel/CSV file – read on this phone only"),
-      it('data-xnewstmt="supplier"', '≡', '', 'Check supplier statement', 'Photo, PDF or Excel – finds missing bills and payments')]) : '')
+      xIsAdmin() ? it('data-xnew="BANK"', 'BK', '', 'Bank deposit, transfer or charges', 'Cash put in the bank, money between accounts, bank fees') : '',
+      xIsAdmin() ? it('data-xnewstmt="bank"', '≡', '', 'Check bank statement', "Open the bank's Excel/CSV file – read on this phone only") : '',
+      xIsAdmin() ? it('data-xnewstmt="supplier"', '≡', '', 'Check supplier statement', 'Photo, PDF or Excel – finds missing bills and payments') : '']) : '')
     + (xIsAdmin() ? grp('Client documents', [
       it('data-xdocnew="CERT"', 'IPC', '', 'Payment certificate', 'Work done to date – its tax invoice is made automatically'),
       it('data-xdocnew="INV"', 'INV', '', 'Tax invoice only', 'For an advance or a payment without a certificate')]) : '')
