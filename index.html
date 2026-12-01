@@ -724,6 +724,11 @@ button.x-bk{text-align:left;border:0;cursor:pointer;font:inherit;color:inherit}
 .rt td.in{color:var(--ok);font-weight:700}.rt td.out{color:var(--danger);font-weight:700}.rt td.cl{font-weight:700;color:var(--blue)}
 #tab-reg .grid{grid-template-columns:1fr 1fr}#tab-reg .grid>div:first-child{grid-column:1/-1}
 @media (min-width:700px){#tab-reg .grid{grid-template-columns:2fr 1fr 1fr}#tab-reg .grid>div:first-child{grid-column:auto}}
+.h-top{position:relative}.h-lang{margin-inline-start:auto;align-self:flex-start;border:1px solid #ffffff55;background:#ffffff1f;color:inherit;border-radius:20px;padding:7px 14px;font:700 14px system-ui,Tahoma,sans-serif;cursor:pointer;white-space:nowrap}
+html[dir=rtl] body{font-family:var(--f-body),'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif}
+html[dir=rtl] *{letter-spacing:0 !important}
+html[dir=rtl] nav{direction:ltr}html[dir=rtl] input,html[dir=rtl] textarea,html[dir=rtl] select{unicode-bidi:plaintext}
+html[dir=rtl] #sheet,html[dir=rtl] .doc-page,html[dir=rtl] .x-gantt,html[dir=rtl] .gantt,html[dir=rtl] svg,html[dir=rtl] input[type=number],html[dir=rtl] input[inputmode=decimal],html[dir=rtl] input[inputmode=numeric],html[dir=rtl] input[type=tel],html[dir=rtl] input[type=email]{direction:ltr}
 </style>
 </head>
 <body class="at-home">
@@ -732,7 +737,7 @@ button.x-bk{text-align:left;border:0;cursor:pointer;font:inherit;color:inherit}
 <section id="home" aria-label="Al Tarwi apps">
   <div class="h-bg"><i></i><i></i></div>
   <div class="h-wrap">
-    <div class="h-top"><svg class="h-mark" viewBox="0 0 120 120" role="img" aria-label="Al Tarwi Building Contracting"><use href="#at-mark"/></svg><div><small id="h-greet">Welcome</small><h1>Al Tarwi</h1><span>Building Contracting</span></div></div>
+    <div class="h-top"><svg class="h-mark" viewBox="0 0 120 120" role="img" aria-label="Al Tarwi Building Contracting"><use href="#at-mark"/></svg><div><small id="h-greet">Welcome</small><h1>Al Tarwi</h1><span>Building Contracting</span></div><button type="button" class="h-lang" data-arbtn data-noar aria-label="Language">العربية</button></div>
     <div class="h-date" id="h-date"></div>
     <h2 class="h-sec lt">Apps</h2>
     <div class="h-grid">
@@ -950,6 +955,144 @@ const server = (fn, ...args) => GAS
   : fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn, args }) })
       .then(r => r.json()).then(j => { if (j.error) throw new Error(j.error); return j.result; });
 const errText = e => (e && e.message) ? e.message.replace(/^Exception:\s*/, '') : 'Check your internet connection and try again.';
+
+/* ---------- Arabic (العربية): the app's own words on screen are swapped for Arabic as each screen is drawn.
+   Typed data (names, descriptions, amounts) is never changed or sent anywhere; printed documents (#sheet) stay in English.
+   Main words are fixed below; the other words of the app are translated once on the server (Gemini) and kept in the
+   AppArabic tab of the expense sheet (shared by everyone, can be corrected there). ---------- */
+const AR_FIX = {
+  'Home': 'الرئيسية', 'Entries': 'القيود', 'Expenses': 'المصروفات', 'Projects': 'المشاريع', 'Daily Site Report': 'التقرير اليومي للموقع', 'Daily Reports': 'التقارير اليومية',
+  'Daily report': 'التقرير اليومي', 'New report': 'تقرير جديد', 'Registers': 'السجلات', 'Saved reports': 'التقارير المحفوظة', 'Apps': 'التطبيقات', 'Quick actions': 'إجراءات سريعة',
+  'Welcome': 'مرحباً', 'Good morning': 'صباح الخير', 'Good afternoon': 'مساء الخير', 'Good evening': 'مساء الخير', 'Building Contracting': 'للمقاولات',
+  'Petty cash, bills and receipts': 'العهدة النقدية والفواتير والإيصالات', 'Each site: daily reports, letters, money': 'كل موقع: التقارير اليومية والرسائل والأموال',
+  'Reports · labour · materials · stock · registers': 'التقارير · العمالة · المواد · المخزون · السجلات',
+  'Back': 'رجوع', 'Save': 'حفظ', 'Save changes': 'حفظ التغييرات', 'Cancel': 'إلغاء', 'Close': 'إغلاق', 'Details': 'التفاصيل', 'Edit': 'تعديل', 'Delete': 'حذف', 'Remove': 'إزالة',
+  'Add': 'إضافة', 'Search': 'بحث', 'Refresh': 'تحديث', 'Print': 'طباعة', 'Share': 'مشاركة', 'Send': 'إرسال', 'Next': 'التالي', 'Previous': 'السابق', 'Done': 'تم', 'OK': 'موافق',
+  'Yes': 'نعم', 'No': 'لا', 'Approve': 'اعتماد', 'Reject': 'رفض', 'Confirm': 'تأكيد', 'Upload': 'رفع', 'Replace': 'استبدال', 'Try again': 'حاول مرة أخرى', 'Saving…': 'جارٍ الحفظ…',
+  'Loading…': 'جارٍ التحميل…', 'Sign out': 'تسجيل الخروج', 'Sign in': 'تسجيل الدخول', 'More': 'المزيد', 'All': 'الكل', 'Filter': 'تصفية', 'Today': 'اليوم', 'Yesterday': 'أمس',
+  'Date': 'التاريخ', 'Site': 'الموقع', 'Sites': 'المواقع', 'Project': 'المشروع', 'Amount': 'المبلغ', 'Total': 'الإجمالي', 'Balance': 'الرصيد', 'Paid to': 'مدفوع إلى', 'Paid by': 'دفع بواسطة',
+  'Payment': 'الدفع', 'Cash': 'نقداً', 'Bank': 'البنك', 'Bank transfer': 'تحويل بنكي', 'Cheque': 'شيك', 'Cheques': 'الشيكات', 'Receipt': 'إيصال', 'Receipts': 'الإيصالات',
+  'Category': 'الفئة', 'Item': 'البند', 'Description': 'الوصف', 'Remarks': 'ملاحظات', 'Notes': 'ملاحظات', 'Reference': 'المرجع', 'Qty': 'الكمية', 'Quantity': 'الكمية', 'Unit': 'الوحدة',
+  'Rate': 'السعر', 'VAT': 'ضريبة القيمة المضافة', 'Supplier': 'المورد', 'Suppliers': 'الموردون', 'Client': 'العميل', 'Clients': 'العملاء', 'Consultant': 'الاستشاري', 'Party': 'الطرف',
+  'Status': 'الحالة', 'Approved': 'معتمد', 'Rejected': 'مرفوض', 'Pending': 'قيد الانتظار', 'Cancelled': 'ملغى', 'Confirmed': 'مؤكد', 'Draft': 'مسودة', 'Sent': 'مرسل', 'Closed': 'مغلق',
+  'Open': 'مفتوح', 'Completed': 'مكتمل', 'In progress': 'جارٍ', 'In Progress': 'جارٍ', 'Not started': 'لم يبدأ', 'Not Started': 'لم يبدأ', 'Active': 'نشط', 'Paid': 'مدفوع', 'Unpaid': 'غير مدفوع',
+  'Cleared': 'تم الصرف', 'Bounced': 'مرتجع', 'Submitted': 'مقدَّم', 'Proposed': 'مقترح', 'Delivered': 'تم التسليم', 'Waiting': 'بانتظار',
+  'Overview': 'نظرة عامة', 'Progress': 'نسبة الإنجاز', 'Gantt chart': 'مخطط جانت', 'Letters': 'الرسائل', 'Money': 'الأموال', 'Client view': 'عرض العميل', "Today's report": 'تقرير اليوم',
+  'Accounts': 'الحسابات', 'Reports': 'التقارير', 'Settings': 'الإعدادات', 'Attention': 'تنبيه', 'Approvals': 'الموافقات', 'To approve': 'بانتظار الاعتماد',
+  'Expense': 'مصروف', 'Cash received': 'نقد مستلم', 'Client receipt': 'مقبوضات العميل', 'Transfer': 'تحويل', 'Bill': 'فاتورة', 'Bills': 'الفواتير', 'Invoice': 'فاتورة', 'Invoices': 'الفواتير',
+  'Cash box': 'صندوق النقد', 'Cash boxes': 'صناديق النقد', 'Labour': 'العمالة', 'Materials': 'المواد', 'Material': 'مادة', 'Stock': 'المخزون', 'Weather': 'الطقس', 'Photos': 'الصور',
+  'Engineer': 'المهندس', 'Skilled': 'عمالة ماهرة', 'Unskilled': 'عمالة غير ماهرة', 'Work done': 'الأعمال المنجزة', 'Variations': 'أوامر التغيير', 'Snag list': 'قائمة الملاحظات',
+  'Payment schedule': 'جدول الدفعات', 'Material requests': 'طلبات المواد', 'Documents': 'المستندات', 'Staff': 'الموظفون', 'Vehicles': 'المركبات', 'Vehicle': 'المركبة', 'Office': 'المكتب',
+  'Month': 'الشهر', 'Year': 'السنة', 'From': 'من', 'To': 'إلى', 'Name': 'الاسم', 'Phone': 'الهاتف', 'Email': 'البريد الإلكتروني', 'Language': 'اللغة', 'Old entry': 'قيد قديم',
+  'Signed in as': 'تم تسجيل الدخول باسم', 'Scan & fill': 'مسح وتعبئة', '+ Photo / PDF': '+ صورة / PDF', 'Use photo as is': 'استخدام الصورة كما هي', 'Whole photo': 'الصورة كاملة',
+  'Clean document': 'مستند واضح', 'Original': 'الأصل', 'Black & white': 'أبيض وأسود', '⟳ Turn': '⟳ تدوير', '+ Next page': '+ الصفحة التالية'
+};
+const AR = { on: false, dict: Object.assign({}, AR_FIX, load('at.ar.dict', {})), obs: null };
+const arLang = () => { try { return localStorage.getItem('at.lang') === 'ar' ? 'ar' : 'en'; } catch (e) { return 'en'; } };
+const arKey = s => String(s || '').replace(/\s+/g, ' ').trim();
+const arSkip = el => !el || /^(SCRIPT|STYLE|TEXTAREA|NOSCRIPT)$/.test(el.nodeName) || !!(el.closest && el.closest('#sheet,.doc-page,[data-noar],[contenteditable],#xscan .xs-box'));
+function arWord(k){
+  if (!k) return null; const d = AR.dict;
+  if (d[k]) return d[k];
+  let m;
+  if ((m = k.match(/^(.*?)(\s*[:：…]|\s*\*)$/)) && d[m[1]]) return d[m[1]] + m[2];                         // "Paid to:"  "Saving…"
+  if ((m = k.match(/^([\d.,]+%?|AED [\d.,]+)\s+(.+)$/)) && d[m[2]]) return m[1] + ' ' + d[m[2]];           // "3 waiting"
+  if (/ · /.test(k)) { const parts = k.split(' · '); if (parts.some(p => d[p.trim()])) return parts.map(p => d[p.trim()] || p).join(' · '); }
+  return null;
+}
+function arText(n){
+  const p = n.parentNode; if (!p || arSkip(p)) return;
+  const raw = n.nodeValue, k = arKey(raw); if (!k || !/[A-Za-z]/.test(k)) return;
+  const t = arWord(k); if (!t) return;
+  if (p.nodeName === 'OPTION' && !p.hasAttribute('value')) p.setAttribute('value', p.textContent);           // keep the value the code reads
+  if (n.__en == null) n.__en = raw;
+  n.nodeValue = raw.match(/^\s*/)[0] + t + raw.match(/\s*$/)[0];
+}
+function arAttr(el){
+  if (arSkip(el) && !/^(INPUT|TEXTAREA)$/.test(el.nodeName)) return;
+  if (el.closest && el.closest('#sheet,.doc-page,[data-noar]')) return;
+  ['placeholder', 'title', 'aria-label'].forEach(a => { const v = el.getAttribute && el.getAttribute(a); if (!v) return; const t = arWord(arKey(v)); if (!t) return;
+    (el.__enA || (el.__enA = {}))[a] = el.__enA[a] != null ? el.__enA[a] : v; el.setAttribute(a, t); });
+}
+function arWalk(root){
+  if (!root) return;
+  if (root.nodeType === 3) return arText(root);
+  if (root.nodeType !== 1 && root.nodeType !== 11) return;
+  if (root.nodeType === 1) { if (root.closest && root.closest('#sheet,.doc-page,[data-noar]')) return; arAttr(root); }
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+  let n; while ((n = w.nextNode())) { if (n.nodeType === 3) arText(n); else if (n.attributes && n.attributes.length) arAttr(n); }
+}
+function arApplyDir(on){
+  const h = document.documentElement; h.lang = on ? 'ar' : 'en'; h.dir = on ? 'rtl' : 'ltr';
+  document.querySelectorAll('[data-arbtn]').forEach(b => { b.textContent = on ? 'English' : 'العربية'; });
+}
+function arStart(){
+  AR.on = true; arApplyDir(true); arWalk(document.body);
+  if (!AR.obs) AR.obs = new MutationObserver(ms => { if (!AR.on) return; ms.forEach(m => {
+    if (m.type === 'characterData') arText(m.target);
+    else if (m.type === 'attributes') arAttr(m.target);
+    else m.addedNodes.forEach(arWalk); }); });
+  AR.obs.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['placeholder', 'title', 'aria-label'] });
+}
+function arStop(){
+  AR.on = false; if (AR.obs) AR.obs.disconnect(); arApplyDir(false);
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT); let n;
+  while ((n = w.nextNode())) { if (n.nodeType === 3 && n.__en != null) { n.nodeValue = n.__en; n.__en = null; }
+    else if (n.__enA) { Object.keys(n.__enA).forEach(a => n.setAttribute(a, n.__enA[a])); n.__enA = null; } }
+}
+/* every piece of fixed English text in the app's own code (the words a screen can show) */
+function arStrings(){
+  const src = [...document.scripts].map(s => s.textContent).join('\n') + '\n' + document.body.innerHTML.replace(/data:[^"')\s]{40,}/g, ''), set = new Set();
+  const ok = s => { s = s.replace(/\\n/g, ' ').replace(/\s+/g, ' ').trim(); if (s.length < 2 || s.length > 160 || !/[A-Za-z]{2}/.test(s)) return;
+    if (/[{}=;`<>\\|]|=>|\$|https?:|\.(js|css|png|jpe?g|html|pdf)\b|^[^A-Za-z(+✓•–]/.test(s)) return;
+    if (!/\s/.test(s) && (/[a-z][A-Z]/.test(s) || /^[a-z0-9_.#:-]+$/.test(s) || s.length > 24)) return;
+    if (/^[a-z0-9 _:.#-]+$/.test(s) && /[-:#]/.test(s)) return;
+    if (AR.dict[s]) return; set.add(s); };
+  let m; const re1 = />([^<>]{2,200})</g; while ((m = re1.exec(src))) m[1].split(/\$\{[^}]*\}/).forEach(ok);
+  const re2 = /'((?:[^'\\\n]|\\.){2,160})'/g; while ((m = re2.exec(src))) ok(m[1]);
+  const re3 = /"((?:[^"\\\n]|\\.){2,160})"/g; while ((m = re3.exec(src))) ok(m[1]);
+  return [...set];
+}
+const arPin = () => { try { return dsrPin() || ''; } catch (e) { return ''; } };
+/* get the shared Arabic words; translate the missing ones in batches (first time only – after that everyone gets them at once) */
+async function arSync(force){
+  const pin = arPin(); if (!pin) return false;
+  const last = +load('at.ar.time', 0);
+  if (!force && Date.now() - last < 6 * 3600e3 && Object.keys(AR.dict).length > 400) return true;
+  const all = await server('appArabic', [], pin);
+  Object.assign(AR.dict, all.dict || {}); keep('at.ar.dict', all.dict || {});
+  let need = arStrings(); const tot = need.length;
+  if (need.length) {
+    const bar = document.createElement('div'); bar.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;z-index:9000;background:#0b2a5b;color:#fff;padding:12px 14px;border-radius:12px;font:600 14px system-ui;text-align:center;box-shadow:0 8px 24px #0006';
+    document.body.appendChild(bar); bar.setAttribute('data-noar', '');
+    try {
+      let tries = 0;
+      while (need.length && tries++ < 40) {
+        bar.textContent = 'جارٍ تجهيز اللغة العربية للتطبيق… ' + Math.round((tot - need.length) / tot * 100) + '%  (مرة واحدة فقط)';
+        const batches = [need.slice(0, 150), need.slice(150, 300), need.slice(300, 450)].filter(b => b.length);
+        const res = await Promise.all(batches.map(b => server('appArabic', b, pin).catch(() => ({ dict: {} }))));
+        let got = 0; res.forEach(r => { got += Object.keys(r.dict || {}).length; Object.assign(AR.dict, r.dict || {}); });
+        const done = new Set(batches.flat()); need = need.filter(s => !done.has(s));
+        if (!got && tries > 2) break;
+        if (AR.on) arWalk(document.body);
+      }
+    } finally { bar.remove(); }
+    const keepD = {}; Object.keys(AR.dict).forEach(k => { if (!AR_FIX[k]) keepD[k] = AR.dict[k]; }); keep('at.ar.dict', keepD);
+  }
+  keep('at.ar.time', Date.now());
+  if (AR.on) arWalk(document.body);
+  return true;
+}
+async function arToggle(){
+  const on = arLang() !== 'ar';
+  try { localStorage.setItem('at.lang', on ? 'ar' : 'en'); } catch (e) {}
+  if (!on) { arStop(); toast('English'); return; }
+  arStart();
+  if (!arPin()) { toast('Sign in once to load all the Arabic words – تسجيل الدخول لتحميل كل الكلمات العربية'); return; }
+  try { await arSync(true); } catch (er) { toast(errText(er)); }
+}
+document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-arbtn]')) { e.preventDefault(); e.stopPropagation(); arToggle(); } }, true);
+['confirm', 'alert'].forEach(f => { const o = window[f].bind(window); window[f] = m => o(AR.on ? (arWord(arKey(m)) || m) : m); });
 
 function ask(text, yes='OK'){
   return new Promise(res => {
@@ -2114,7 +2257,7 @@ window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); 
 function renderHome(){
   const h = new Date().getHours();
   $('h-greet').textContent = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
-  $('h-date').textContent = new Date().toLocaleDateString('en-GB', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
+  $('h-date').textContent = new Date().toLocaleDateString(arLang() === 'ar' ? 'ar-AE-u-nu-latn' : 'en-GB', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
   const t = reports.filter(r => r.date === today()).length, m = reports.filter(r => String(r.date).slice(0, 7) === today().slice(0, 7)).length;
   $('h-dsr-stat').textContent = `${t} today · ${m} this month`;
 }
@@ -2251,7 +2394,8 @@ function xAcct(){
   X.view = 'acct'; const u = X.d.user, cur = X.d.notify || { email: '', alerts: {} };
   const n = X.nf || (X.nf = { email: cur.email || '', alerts: Object.assign({ appr: true, rej: true, hand: true, mr: true, summary: true }, cur.alerts || {}) });
   const boss = xCanApprove();
-  xMain().innerHTML = `<div class="card"><div class="body"><div class="hint">Signed in as</div><b style="font-size:18px">${esc(u.name)}</b><div class="hint">${esc(u.role)}${u.box ? ' · cash box ' + esc(u.box) : ''}</div></div></div>
+  xMain().innerHTML = `<div class="card"><div class="body"><div class="hint">Signed in as</div><b style="font-size:18px">${esc(u.name)}</b><div class="hint">${esc(u.role)}${u.box ? ' · cash box ' + esc(u.box) : ''}</div>
+      <div class="x-vrow" style="margin-top:10px;align-items:center"><span>Language / اللغة</span><button type="button" class="btn sec" data-arbtn data-noar style="padding:6px 16px">${AR.on ? 'English' : 'العربية'}</button></div></div></div>
     <div class="card" style="margin-top:10px"><h2>EMAIL ALERTS</h2><div class="body">
       <p class="hint" style="margin-top:0">The app emails you when something needs you. Leave the address empty to get no emails.</p>
       <label for="xnt-email">Your email address</label><input id="xnt-email" data-xnt="email" type="email" inputmode="email" autocomplete="email" value="${esc(n.email)}" placeholder="name@example.com">
@@ -6114,7 +6258,7 @@ $('exp').addEventListener('click', async e => {
   if (b.id === 'x-go') {
     const p = $('x-pin').value.trim(); if (!p) { $('x-err').textContent = 'Enter your PIN.'; return; }
     b.disabled = true; b.textContent = 'Checking…';
-    try { await server('expLogin', p); X.pin = p; keep('exp.pin', p); xMain().innerHTML = '<div class="empty">Loading…</div>'; X.view = 'loading';
+    try { await server('expLogin', p); X.pin = p; keep('exp.pin', p); if (AR.on) setTimeout(() => { arSync().catch(() => {}); }, 3000); xMain().innerHTML = '<div class="empty">Loading…</div>'; X.view = 'loading';
       if (window.dsrLoad) dsrLoad();             // the same PIN opens the site reports
       await xLoad();
       if (X.afterLogin === 'dsr') { X.afterLogin = ''; document.body.classList.remove('at-exp'); openApp(); } }
@@ -6835,6 +6979,7 @@ $('x-photo').onchange = async e => {
 };
 
 /* ---------- start ---------- */
+if (arLang() === 'ar') { arStart(); setTimeout(() => { arSync().catch(() => {}); }, 5000); }
 function ready(){
   $('loading').hidden = true; $('tab-form').hidden = false; $('bar').hidden = false;
   startReport(); renderHome();
