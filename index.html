@@ -1076,6 +1076,7 @@ async function arSync(force){
         if (!got && tries > 2) break;
         if (AR.on) arWalk(document.body);
       }
+      need.forEach(s => { AR.dict[s] = s; });   // left in English: never asked again
     } finally { bar.remove(); }
     const keepD = {}; Object.keys(AR.dict).forEach(k => { if (!AR_FIX[k]) keepD[k] = AR.dict[k]; }); keep('at.ar.dict', keepD);
   }
