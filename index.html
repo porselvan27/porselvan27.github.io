@@ -4362,6 +4362,8 @@ function xProjClient(code){
         <select id="xcl-lang" style="width:100%"><option value="en"${o.lang !== 'ar' ? ' selected' : ''}>English</option><option value="ar"${o.lang === 'ar' ? ' selected' : ''}>العربية – Arabic</option></select></label>
       <p class="hint" style="margin:0 0 6px">Always shown: work done %, stages, work in progress, coming next, milestones, start and planned completion (from the Progress tab).
         In Arabic, the standard programme is in fixed Arabic; anything typed by hand is translated automatically once and kept in the <b>ClientArabic</b> tab of the expense sheet, where you can correct it.</p>
+      <label style="display:block;margin:0 0 10px">Stages shown to the client
+        <select id="xcl-stmode" style="width:100%"><option value="work"${o.stmode !== 'pay' ? ' selected' : ''}>Work phases (from the programme)</option><option value="pay"${o.stmode === 'pay' ? ' selected' : ''}>Payment stages – the names in the client's contract (no amounts)</option></select></label>
       ${tog('photos', 'Latest site photos', 'From the Daily Reports (site photos only – never delivery notes or receipts)')}
       ${tog('work', 'Work done on site (text of the Daily Reports)', 'Only if your reports do not mention prices, suppliers or subcontractors')}
       ${tog('plan', 'Planned % by today (on schedule / behind)')}
@@ -4394,7 +4396,8 @@ function xProjOverview(code, reps, L){
     sst && sst.diff < -5 ? `Behind schedule: ${sst.actual}% done, ${sst.plan}% planned by today${sst.late.length ? ' · ' + sst.late.length + ' late activit' + (sst.late.length > 1 ? 'ies' : 'y') : ''}.` : '',
     daysSince == null ? 'No Daily Site Report yet for this project.' : daysSince > 1 ? `No Daily Site Report for ${daysSince} days (last ${dmy(r0.date)}).` : '',
     openL.length ? `${openL.length} letter${openL.length > 1 ? 's' : ''} still open (${openL.slice(0, 3).map(l => l.no.split('/').slice(1).join('/')).join(', ')}).` : '',
-    dl.length ? `${dl.length} deliver${dl.length > 1 ? 'ies' : 'y'} in the Daily Reports with no bill entered.` : ''].filter(Boolean);
+    dl.length ? `${dl.length} deliver${dl.length > 1 ? 'ies' : 'y'} in the Daily Reports with no bill entered.` : '',
+    (() => { const ps = xPs(code), rd = ps ? (ps.stages || []).filter(st => xPsReady(code, st)) : []; return rd.length ? `Ready to claim: ${rd.map(st => st.name).join(', ')} – the linked work is done (Money → Payment schedule).` : ''; })()].filter(Boolean);
   return `${alerts.map(a => `<div class="x-warn" style="margin-bottom:8px">${esc(a)}</div>`).join('')}
     <div class="x-big"><button class="in" data-xdsr="${esc(code)}">${r0 && r0.date === today() ? "Open today's report" : "Today's Daily Report"}<small>${r0 && r0.date === today() ? '✓ started' : 'Not done yet'}</small></button>
       <button class="out" data-xltrsitenew="${esc(code)}">+ Letter / report<small>EOT, NCR, RFI…</small></button></div>
@@ -5127,6 +5130,70 @@ const XPS_STAGES = [['Preliminary works, Excavation and Back filling', 4], ['Sub
   ['Paint Works (Interior & Exterior)', 5], ['Carpentry (Joinery) Works', 5], ['Water proofing (insulation)', 3], ['Aluminum, Glass and Railings', 6], ['Electrical Works', 8],
   ['Plumbing works and Sanitary ware', 7], ['Boundary wall, External works and Gates', 7], ['Air Conditions work (By Owner)', 0]];
 const xPs = code => ((X.d && X.d.paysch) || {})[code] || null;
+/* templates (saved payment schedules / work programmes) and payment stages linked to work */
+const xTpls = kind => ((X.d && X.d.templates) || []).filter(t => t.kind === kind);
+const xTplMgr = () => !!(X.d && X.d.user && /Admin|Approver/.test(X.d.user.role));
+function xPsReady(code, st){
+  const s = xSch(code); if (!s || !st || st.status || !(st.acts || []).length) return false;
+  const by = {}; s.items.forEach(it => { by[it.id] = it; }); const a = st.acts.filter(id => by[id]);
+  return a.length > 0 && a.every(id => (+by[id].pct || 0) >= (+st.trig || 100));
+}
+/* a saved / imported programme fitted to a project: same order, shares of time and weights; % done starts at 0 */
+function xSchScale(tpl, start, months){
+  const its = (tpl.items || []).filter(it => it.name && /^\d{4}-\d{2}-\d{2}$/.test(String(it.start)));
+  if (!its.length) throw new Error('The template has no activities.');
+  const t0 = its.reduce((m, it) => it.start < m ? it.start : m, its[0].start), span = Math.max(1, its.reduce((m, it) => Math.max(m, xDaysBetween(t0, it.start) + (+it.dur || 1)), 1));
+  const T = xMonthsDays(start, months) || span, f = T / span;
+  return { start, months: +months > 0 ? +months : '', ref: '', notes: '', hist: [], items: its.map((it, k) => ({ id: it.id || 't' + (k + 1), ph: it.ph || '', boq: it.boq || '', resp: '', name: it.name, ms: it.ms || '',
+    w: +it.w || 0, start: xAddDays(start, Math.round(xDaysBetween(t0, it.start) * f)), dur: Math.max(1, Math.round((+it.dur || 1) * f)), pct: 0, as: '', af: '', rem: '' })) };
+}
+/* client's programme from an Excel / CSV table: finds the header row and the columns by their names */
+function xProgFromRows(rows){
+  const h = rows.slice(0, 20).findIndex(r => r.some(c => /activit|task|description|work item/i.test(String(c)))); if (h < 0) throw new Error('No "Activity" / "Task" column found in the file.');
+  const H = rows[h].map(c => String(c).toLowerCase()), col = re => H.findIndex(c => re.test(c));
+  const cN = col(/activit|task|description|work item/), cS = col(/start/), cF = col(/finish|end/), cD = col(/duration|days/), cP = col(/phase|section|group|wbs|stage/), cW = col(/weight|%/);
+  let ph = ''; const out = [];
+  rows.slice(h + 1).forEach(r => { const name = String(r[cN] || '').trim(); if (!name) return;
+    const s = cS >= 0 ? xParseDate(r[cS]) : '', f = cF >= 0 ? xParseDate(r[cF]) : '', d = cD >= 0 ? parseInt(String(r[cD]).replace(/[^\d]/g, ''), 10) : 0;
+    if (!s) { ph = name; return; }                                                       // a heading row: the phase of the next activities
+    out.push({ ph: cP >= 0 && String(r[cP] || '').trim() ? String(r[cP]).trim() : ph, name, start: s, dur: f ? Math.max(1, xDaysBetween(s, f) + 1) : Math.max(1, d || 7), w: cW >= 0 ? toNum(r[cW]) : 0 }); });
+  return out;
+}
+/* activities → programme: ids, and weights by duration when the file has none */
+function xProgBuild(list){
+  const its = list.filter(x => x.name && /^\d{4}-\d{2}-\d{2}$/.test(String(x.start))).slice(0, 120); if (!its.length) throw new Error('No activities with dates were found.');
+  const sw = its.every(x => +x.w > 0) ? its.reduce((a, x) => a + (+x.w || 0), 0) : 0, sd = its.reduce((a, x) => a + (+x.dur || 1), 0);
+  const items = its.map((x, k) => ({ id: 'c' + (k + 1), ph: String(x.ph || '').slice(0, 40), boq: '', resp: '', name: String(x.name).slice(0, 120), ms: '', w: Math.round((sw > 0 ? (+x.w || 0) / sw : (+x.dur || 1) / sd) * 1000) / 10, start: x.start, dur: Math.max(1, Math.round(+x.dur || 1)), pct: 0, as: '', af: '', rem: '' }));
+  return { start: items.reduce((m, it) => it.start < m ? it.start : m, items[0].start), months: '', ref: '', notes: '', hist: [], items };
+}
+const xPsScanIn = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*,application/pdf', hidden: true });
+const xSchImpIn = Object.assign(document.createElement('input'), { type: 'file', accept: '.xlsx,.csv,image/*,application/pdf', hidden: true });
+document.body.append(xPsScanIn, xSchImpIn);
+xPsScanIn.onchange = async () => {
+  const file = xPsScanIn.files[0]; xPsScanIn.value = ''; const A = X.psf; if (!file || !A) return;
+  toast('Reading the payment schedule…');
+  try { const r = await server('expScan', await docScan(file, 2200, 0.85), 'paysch', X.pin), o = r.data || {};
+    const st = (o.stages || []).filter(s => s && s.name);
+    if (!st.length) return toast('No stages could be read' + (r.note ? ': ' + r.note : '') + ' – type them in.');
+    const ps = A.ps; ps.stages = st.map(s => ({ name: String(s.name).trim().slice(0, 120), pct: +s.pct || 0, amt: !(+s.pct) && +s.amount ? +s.amount : '', status: '', date: '', ref: '' }));
+    if (+o.vatPct) ps.vatPct = +o.vatPct; if (+o.maintPct) ps.maintPct = +o.maintPct;
+    xPaySchForm(A.code, ps); toast(st.length + ' stages read – check them, then Save'); }
+  catch (er) { toast('Not read: ' + errText(er)); }
+};
+xSchImpIn.onchange = async () => {
+  const file = xSchImpIn.files[0]; xSchImpIn.value = ''; const code = X.impCode; if (!file || !code) return;
+  toast('Reading the programme…');
+  try {
+    let list;
+    if (/\.(xlsx|csv)$/i.test(file.name) || /spreadsheetml|csv/.test(file.type)) list = xProgFromRows(await xReadTable(file));
+    else { const r = await server('expScan', await docScan(file, 2400, 0.85), 'workprog', X.pin);
+      list = ((r.data && r.data.items) || []).map(x => ({ ph: x.phase, name: x.name, start: xParseDate(x.start), dur: xParseDate(x.finish) && xParseDate(x.start) ? xDaysBetween(xParseDate(x.start), xParseDate(x.finish)) + 1 : 7, w: +x.weight || 0 })); }
+    const s = xProgBuild(list), old = xSch(code);
+    if (old && !await ask(`Replace the ${code} programme with the ${s.items.length} activities from the file? % done starts again at 0.`, 'Replace')) return;
+    if (old) s.hist = old.hist || [];
+    await xSchSave(code, s, `Programme imported – ${s.items.length} activities, finishes ${dmy(xSchStats(s).finish)}`); X.projTab = 'gantt'; xSitePage(code);
+  } catch (er) { toast('Not imported: ' + errText(er)); }
+};
 const xPsContract = code => { const s = xSite(code) || {}; return xr2(s.contract) + xr2(s.variations); };
 /* settings beyond AT021's: baseValue (stage % of another value, e.g. villa only) · stage amt (fixed amount instead of %) · pgPct (performance guarantee
    % of base, taken from the first payment) · partial (stages cover only part of the contract) · statedTotal (total written on the schedule) · extras (not yet scheduled) */
@@ -5188,22 +5255,26 @@ function xPaySch(code){
     <div class="card" style="margin-top:10px"><div class="body" style="padding:10px 14px">${xPsChkHtml(c)}</div></div>
     ${ps.notes ? `<p class="hint">${esc(ps.notes)}</p>` : ''}
     ${ok ? '' : '<p class="x-warn">A check does not match – open Edit and correct the % or rates.</p>'}
+    ${(() => { const rd = ps.stages.filter(st => xPsReady(code, st)); return rd.length ? `<p class="x-warn" style="background:#e3f6ea;color:#1e7a47">Ready to claim: ${rd.map(st => esc(st.name)).join(', ')} – the linked work is done.</p>` : ''; })()}
+    ${xIsAdmin() && xSch(code) && !ps.stages.some(st => (st.acts || []).length) ? '<p class="hint">Tip: tap a stage and tick the activities it depends on – the app then tells you when the stage is ready to claim.</p>' : ''}
     <div class="x-sec">Stages <span class="hint" style="font-weight:500">tap a stage to mark it applied / paid</span></div>
     <div class="x-list">
       ${+ps.advance ? `<button class="x-it" data-xpstg="adv"><span class="ic in">0</span><span class="t"><b>Owner advance${+ps.advToCons ? ` (AED ${aed(ps.advToCons)} to consultant)` : ''}</b><small>Net to contractor ${aed(c.advNet)}${ps.advDate ? ' · ' + dmy(ps.advDate) : ''}</small><br>${xPsBadge(ps.advStatus)}</span><span class="a">${aed(ps.advance)}</span></button>` : ''}
       ${c.rows.map(r => `<button class="x-it" data-xpstg="${r.i}"><span class="ic ${r.status === 'Paid' ? 'in' : r.status === 'Applied' ? 'tr' : ''}">${r.i + 1}</span>
         <span class="t"><b>${esc(r.name)} · ${xr2(r.pct)}%${r.fixed ? ' (fixed amount)' : ''}</b><small>Gross ${aed(r.gross)} · net ${aed(r.net)} + VAT ${aed(r.vat)}${r.ret > 0.005 ? ' · owner return ' + aed(r.ret) : ''}${r.cons > 0.005 ? ' · consultant ' + aed(r.cons) : ''}${r.pg > 0.005 ? ' · perf. guarantee ' + aed(r.pg) : ''}</small>
-        <small>${esc(r.label)}${r.ref ? ' · ' + esc(r.ref) : ''}${r.date ? ' · ' + dmy(r.date) : ''}</small>${xPsBadge(r.status)}</span><span class="a">${aed(r.netVat)}</span></button>`).join('')}</div>
+        <small>${esc(r.label)}${r.ref ? ' · ' + esc(r.ref) : ''}${r.date ? ' · ' + dmy(r.date) : ''}${(ps.stages[r.i].acts || []).length ? ' · linked to ' + ps.stages[r.i].acts.length + ' activit' + (ps.stages[r.i].acts.length > 1 ? 'ies' : 'y') : ''}</small>${xPsBadge(r.status)}${xPsReady(code, ps.stages[r.i]) ? ' <span class="x-st" style="background:#1e9e5a;color:#fff">Ready to claim</span>' : ''}</span><span class="a">${aed(r.netVat)}</span></button>`).join('')}</div>
     <p class="hint">Amounts on the right = net payable to the contractor incl. VAT. Totals: gross ${aed(c.tot.gross)} · VAT ${aed(c.tot.vat)} · net incl. VAT ${aed(c.tot.netVat)}.</p>
     ${c.extras.length ? `<div class="x-sec">Not yet scheduled</div><div class="x-list">${c.extras.map(x => `<div class="x-it" style="cursor:default"><span class="ic ${x.inContract ? 'tr' : ''}">${x.inContract ? 'IN' : 'EX'}</span><span class="t"><b>${esc(x.name)}</b><small>${esc(x.status || '')}${x.note ? ' · ' + esc(x.note) : ''}</small><small>${x.inContract ? 'Part of the contract balance' : 'Not added to the contract balance'}</small></span><span class="a">${aed(x.amount)}</span></div>`).join('')}</div>` : ''}
     <div class="x-save"><div><button class="btn sec" data-xback="site">Back</button>${xIsAdmin() ? `<button class="btn sec" data-xpsedit="${esc(code)}">Edit</button>` : ''}<button class="btn" data-xpsprint="${esc(code)}">Print / WhatsApp</button></div></div>`;
 }
 /* edit: settings + stages */
-function xPaySchForm(code){
-  const ps = JSON.parse(JSON.stringify(xPs(code) || xPsTemplate())); X.psf = { code, ps }; X.view = 'payschf';
+function xPaySchForm(code, ps0){
+  const ps = JSON.parse(JSON.stringify(ps0 || xPs(code) || xPsTemplate())); X.psf = { code, ps }; X.view = 'payschf';
   const f = (k, l, ph, more) => `<div><label for="xpf-${k}">${l}</label><input id="xpf-${k}" data-xpf="${k}" value="${esc(ps[k] == null ? '' : ps[k])}" placeholder="${esc(ph || '')}" ${more || 'inputmode="decimal"'}></div>`;
   xMain().innerHTML = `<div class="x-form"><div class="card"><h2>PAYMENT SCHEDULE · ${esc(code)}</h2><div class="body">
       <p class="hint" style="margin-top:0">Contract value comes from the project details: AED ${aed(xPsContract(code))} excl. VAT.</p>
+      <div class="x-ln" style="grid-template-columns:1fr auto;margin-bottom:8px"><select id="xpf-tpl" aria-label="Template"><option value="">Start from: standard 16-stage schedule</option>${xTpls('PAY').map(t => `<option value="${esc(t.name)}">Start from: ${esc(t.name)}</option>`).join('')}</select><button type="button" class="btn sec" data-xpftpl>Use</button></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"><button type="button" class="btn sec" data-xpfscan style="flex:1">Scan / upload client's schedule</button>${xTplMgr() ? '<button type="button" class="btn sec" data-xpfsavetpl style="flex:1">Save as template</button>' : ''}</div>
       ${f('funding', 'Funding (printed)', 'e.g. Sheikh Zayed Housing Programme (ADIB)', '')}
       <div class="x-two">${f('vatPct', 'VAT % (added on top)')}${f('maintPct', 'Maintenance / retention % (every stage)')}</div>
       <div class="x-two">${f('advance', 'Owner advance (AED)', '0')}${f('advToCons', 'Of which paid to consultant (AED)', '0')}</div>
@@ -5251,7 +5322,11 @@ function xPayStage(code, i){
       <div><label for="xpt-status">Status</label><select id="xpt-status" data-xpt="status">${[['', 'Planned'], ['Applied', 'Applied / requested'], ['Cheque', 'Cheque received – not cleared'], ['Paid', 'Paid / received']].map(([v, l]) => `<option value="${v}"${v === X.pst.status ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
       <div class="x-two"><div><label for="xpt-date">Date</label><input type="date" id="xpt-date" data-xpt="date" value="${esc(X.pst.date)}"></div>
         ${adv ? '<div></div>' : `<div><label for="xpt-ref">Bill / payment ref.</label><input id="xpt-ref" data-xpt="ref" value="${esc(X.pst.ref)}" placeholder="e.g. Payment 1"></div>`}</div>
-      ${adv ? '' : `<div><label for="xpt-note">Note (shown as the stage status)</label><input id="xpt-note" data-xpt="note" value="${esc(X.pst.note || '')}" placeholder="e.g. Only 13.81% actually paid"></div>`}</div></div>` : ''}
+      ${adv ? '' : `<div><label for="xpt-note">Note (shown as the stage status)</label><input id="xpt-note" data-xpt="note" value="${esc(X.pst.note || '')}" placeholder="e.g. Only 13.81% actually paid"></div>`}</div></div>
+    ${!adv && xSch(code) ? (() => { const st = ps.stages[+i] || {}, acts = st.acts || [];
+      return `<div class="card"><h2>LINKED WORK</h2><div class="body"><p class="hint" style="margin-top:0">Tick the programme activities this payment depends on. When they reach the % below, the stage shows <b>Ready to claim</b> and a morning alert is sent.</p>
+      <div><label for="xpt-trig">Ready when the ticked activities reach</label><select id="xpt-trig">${[50, 75, 90, 100].map(v => `<option value="${v}"${v === (+st.trig || 100) ? ' selected' : ''}>${v}%</option>`).join('')}</select></div>
+      <div style="max-height:340px;overflow:auto;margin-top:8px">${xSch(code).items.map(it => `<label class="x-tog" style="display:block;margin:4px 0"><input type="checkbox" data-xptact="${esc(it.id)}" ${acts.includes(it.id) ? 'checked' : ''}> ${esc(it.name)} <small class="hint">${it.ph ? esc(it.ph) + ' · ' : ''}${+it.pct}% done</small></label>`).join('')}</div></div></div>`; })() : ''}` : ''}
     <p class="x-ferr" id="xpt-err"></p></div>
     <div class="x-save"><div><button class="btn sec" data-xback="paysch">Back</button>${xIsAdmin() ? '<button class="btn ok" id="xpt-save">Save status</button>' : ''}</div></div>`;
   $('exp').scrollTop = 0;
@@ -5475,7 +5550,9 @@ function xProjProgress(code){
       <p class="hint">Give the start date and the contract period. The standard villa work programme (up to 41 activities in phases, weights add up to 100%) is fitted to that period. You can change every activity afterwards.</p>
       <div class="x-two"><div><label for="xs-start">Start date of the works</label><input type="date" id="xs-start" value="${today()}"></div>
         <div><label for="xs-months">Duration (months)</label><input id="xs-months" type="number" min="1" max="60" step="0.5" inputmode="decimal" placeholder="e.g. 12"></div></div>
-      <button class="btn ok" data-xschnew="${esc(code)}" style="margin-top:10px;width:100%">Create the work programme</button></div></div>`;
+      <button class="btn ok" data-xschnew="${esc(code)}" style="margin-top:10px;width:100%">Create the work programme</button>
+      ${xSchTplRow(code, 'Use template')}
+      <button class="btn sec" data-xschimp="${esc(code)}" style="margin-top:8px;width:100%">Import the client's programme (Excel, PDF or photo)</button></div></div>`;
   const st = xSchStats(s), dr = X.schDraft && X.schDraft.code === code ? X.schDraft.s : s, dst = xSchStats(dr);
   const status = st.diff >= 0 ? `On / ahead of schedule (+${st.diff}%)` : `Behind schedule by ${-st.diff}%`;
   return `<div class="x-bal${st.diff < -5 ? ' neg' : ''}"><small>WORK DONE · ${esc(status.toUpperCase())}</small><b>${dst.actual}<span>%</span></b>
@@ -5493,8 +5570,11 @@ function xProjProgress(code){
     <div class="x-big" style="margin-top:10px"><button class="in" data-xpgsave="${esc(code)}">Save progress<small>${X.schDraft && X.schDraft.code === code ? 'Changes not saved yet' : 'Saves today’s % for the S-curve'}</small></button>
       <button class="out" data-xschprint="${esc(code)}">Progress report<small>Print / WhatsApp</small></button></div>
     <button class="btn sec" data-xtrkprint="${esc(code)}" style="width:100%;margin-top:10px">Progress tracker – planned vs actual (A4 landscape)</button>
-    ${xIsAdmin() ? `<button class="btn sec" data-xreqnew="${esc(code)}" style="width:100%;margin-top:10px">Payment request from this progress (${dst.actual}%)</button>` : ''}`;
+    ${xIsAdmin() ? `<button class="btn sec" data-xreqnew="${esc(code)}" style="width:100%;margin-top:10px">Payment request from this progress (${dst.actual}%)</button>` : ''}
+    ${xTplMgr() ? `<div class="x-sec">Programme</div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sec" data-xschsavetpl="${esc(code)}" style="flex:1">Save as template</button>
+      <button class="btn sec" data-xschimp="${esc(code)}" style="flex:1">Replace: import client's programme</button></div>${xSchTplRow(code, 'Replace from template')}` : ''}`;
 }
+const xSchTplRow = (code, label) => xTpls('WORK').length ? `<div class="x-ln" style="grid-template-columns:1fr auto;margin-top:8px"><select id="xs-tpl" aria-label="Template">${xTpls('WORK').map(t => `<option value="${esc(t.name)}">${esc(t.name)}</option>`).join('')}</select><button class="btn sec" data-xschtpl="${esc(code)}">${label}</button></div>` : '';
 /* Schedule (Gantt) tab */
 function xProjGantt(code){
   const s = xSch(code);
@@ -6371,7 +6451,7 @@ $('exp').addEventListener('click', async e => {
     if (act === 'new' && !confirm('Make a new link? The old link stops working – send the new link to the client.')) return;
     if (act === 'off' && !confirm('Turn off the link? The client cannot open it until you turn it on again.')) return;
     const ck = k => { const el = $('xcl-' + k); return !!(el && el.checked); };
-    const opts = act === 'off' || act === 'on' ? null : { photos: ck('photos'), work: ck('work'), plan: ck('plan'), vos: ck('vos'), snags: ck('snags'), pay: ck('pay'), msg: ($('xcl-msg') || {}).value || '', lang: ($('xcl-lang') || {}).value === 'ar' ? 'ar' : 'en' };
+    const opts = act === 'off' || act === 'on' ? null : { photos: ck('photos'), work: ck('work'), plan: ck('plan'), vos: ck('vos'), snags: ck('snags'), pay: ck('pay'), msg: ($('xcl-msg') || {}).value || '', lang: ($('xcl-lang') || {}).value === 'ar' ? 'ar' : 'en', stmode: ($('xcl-stmode') || {}).value === 'pay' ? 'pay' : 'work' };
     b.disabled = true;
     try { X.d = await server('expClientLink', code, act, opts, X.pin); keep('exp.cache', X.d);
       toast({ create: 'Client link created – copy it or send it on WhatsApp', save: 'Saved – the client page shows this now', off: 'Link turned off', on: 'Link turned on', new: 'New link made – the old one no longer works' }[act]); }
@@ -6389,6 +6469,25 @@ $('exp').addEventListener('click', async e => {
     b.disabled = true;
     try { const s = xSchFromTemplate(st, mo, code); await xSchSave(code, s, `Programme created – ${mo} months, finishes ${dmy(xSchStats(s).finish)}`); X.projTab = 'gantt'; xSitePage(code); } catch (er) { toast(errText(er)); b.disabled = false; } return; }
   if ('xschall' in D) return xSchAll();
+  if (D.xschimp) { X.impCode = D.xschimp; xSchImpIn.click(); return; }
+  if (D.xschtpl) { const code = D.xschtpl, t = xTpls('WORK').find(x => x.name === ($('xs-tpl') || {}).value); if (!t) return;
+    const old = xSch(code), st = old ? old.start : (($('xs-start') || {}).value || today()), mo = old ? old.months : +(($('xs-months') || {}).value || 0);
+    if (old && !await ask(`Replace the ${code} programme with the template "${t.name}"? % done starts again at 0.`, 'Replace')) return;
+    try { const s = xSchScale(t.data, st, mo); if (old) s.hist = old.hist || [];
+      await xSchSave(code, s, `Programme from template "${t.name}" – ${s.items.length} activities, finishes ${dmy(xSchStats(s).finish)}`); X.projTab = 'gantt'; xSitePage(code); }
+    catch (er) { toast(errText(er)); } return; }
+  if (D.xschsavetpl) { const s = xSch(D.xschsavetpl); if (!s) return; const name = prompt('Template name (e.g. Private villa G+2, 14 months)', ''); if (!name || !name.trim()) return;
+    try { X.d = await server('expSaveTemplate', { name: name.trim(), kind: 'WORK', data: { months: s.months, items: s.items.map(it => ({ id: it.id, ph: it.ph, boq: it.boq, name: it.name, ms: it.ms, w: it.w, start: it.start, dur: it.dur })) } }, X.pin);
+      keep('exp.cache', X.d); toast('Template "' + name.trim() + '" saved'); xSitePage(D.xschsavetpl); } catch (er) { toast(errText(er)); } return; }
+  if ('xpfscan' in D && X.psf) { xPsScanIn.click(); return; }
+  if ('xpftpl' in D && X.psf) { const nm = ($('xpf-tpl') || {}).value, t = nm ? xTpls('PAY').find(x => x.name === nm) : null;
+    if (!await ask(`Replace the stages and rates on this form with ${t ? 'the template "' + t.name + '"' : 'the standard 16-stage schedule'}? Nothing is saved until you press Save.`, 'Replace')) return;
+    const ps = JSON.parse(JSON.stringify(t ? t.data : xPsTemplate())); ps.advStatus = ''; ps.advDate = '';
+    ps.stages = (ps.stages || []).map(s => Object.assign(s, { status: '', date: '', ref: '' })); xPaySchForm(X.psf.code, ps); return; }
+  if ('xpfsavetpl' in D && X.psf) { const name = prompt('Template name (e.g. SZHP villa – 16 stages, Private client 10 stages)', ''); if (!name || !name.trim()) return;
+    const ps = JSON.parse(JSON.stringify(X.psf.ps)); Object.assign(ps, { advance: 0, advToCons: 0, advStatus: '', advDate: '', baseValue: '', statedTotal: '', notes: '', extras: [] });
+    ps.stages = (ps.stages || []).map(s => ({ name: s.name, pct: s.pct, amt: '', status: '', date: '', ref: '', note: '', acts: s.acts || [], trig: s.trig || 100 }));
+    try { X.d = await server('expSaveTemplate', { name: name.trim(), kind: 'PAY', data: ps }, X.pin); keep('exp.cache', X.d); toast('Template "' + name.trim() + '" saved'); } catch (er) { toast(errText(er)); } return; }
   if (b.id === 'xsa-save') {
     const rows = [...document.querySelectorAll('[data-xsa]')].filter(r => r.querySelector('input[type=checkbox]').checked)
       .map(r => ({ site: r.dataset.xsa, start: r.querySelector('input[type=date]').value, months: +r.querySelector('input[type=number]').value }));
@@ -6423,7 +6522,8 @@ $('exp').addEventListener('click', async e => {
   if (b.id === 'xpt-save' && X.pst) { const P = X.pst, ps = JSON.parse(JSON.stringify(xPs(P.code)));
     if (P.status && !/^\d{4}-\d{2}-\d{2}$/.test(P.date || '')) { $('xpt-err').textContent = 'Choose the date.'; return; }
     if (P.i === 'adv') Object.assign(ps, { advStatus: P.status, advDate: P.status ? P.date : '' });
-    else Object.assign(ps.stages[+P.i], { status: P.status, date: P.status ? P.date : '', ref: P.ref || '', note: P.note || '' });
+    else { Object.assign(ps.stages[+P.i], { status: P.status, date: P.status ? P.date : '', ref: P.ref || '', note: P.note || '' });
+      if ($('xpt-trig')) Object.assign(ps.stages[+P.i], { acts: [...document.querySelectorAll('[data-xptact]:checked')].map(e => e.dataset.xptact), trig: +$('xpt-trig').value || 100 }); }
     b.disabled = true; b.textContent = 'Saving…';
     try { X.d = await server('expSavePaySch', P.code, ps, X.pin); keep('exp.cache', X.d); toast('Status saved'); X.pst = null; X.siteCode = P.code; xGo('paysch'); }
     catch (er) { $('xpt-err').textContent = errText(er); b.disabled = false; b.textContent = 'Save status'; } return; }
