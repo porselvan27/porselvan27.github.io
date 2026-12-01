@@ -942,7 +942,7 @@ const num = v => toNum(v);
 const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 const fmtDate = d => d ? d.split('-').reverse().join('.') : '';
 const copy = o => JSON.parse(JSON.stringify(o));
-function toast(m){ const t=$('toast'); t.textContent=m; t.classList.add('on'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('on'),2800); }
+function toast(m){ if (/Scan cancelled/.test(m)) return; const t=$('toast'); t.textContent=m; t.classList.add('on'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('on'),2800); }
 
 /* call a function in Code.gs */
 const server = (fn, ...args) => GAS
@@ -1175,6 +1175,203 @@ function shrink(file, max = 1600, q = 0.75){
     img.src = URL.createObjectURL(file);
   });
 }
+/* ---------- document scanner (receipts, bills, cheques, delivery notes, statements) ----------
+   photo -> finds the paper edges -> drag the 4 corners -> straightened -> cleaned (white paper, sharp text)
+   -> one photo, or several pages as one PDF. All done on the phone; only the finished scan is uploaded, as before. */
+const isPdfFile = f => !!f && (f.type === 'application/pdf' || /\.pdf$/i.test(f.name || ''));
+let SCAN = null;
+function docScan(file, max = 2000, q = 0.82, opt = {}){
+  if (!file || isPdfFile(file)) return shrink(file, max, q);
+  return new Promise((resolve, reject) => scanOpen(file, { max, q, multi: opt.multi !== false, resolve, reject }));
+}
+function scanCss(){
+  if ($('xscan-css')) return;
+  const s = document.createElement('style'); s.id = 'xscan-css';
+  s.textContent = `#xscan{position:fixed;inset:0;z-index:9500;background:#15171c;color:#fff;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);-webkit-user-select:none;user-select:none}
+#xscan .xs-top{padding:12px 16px 4px}#xscan .xs-top b{display:block;font-size:17px}#xscan .xs-top span{font-size:13px;opacity:.75}
+#xscan .xs-st{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:10px 16px}
+#xscan .xs-box{position:relative;line-height:0}#xscan .xs-box canvas{display:block;box-shadow:0 2px 14px #000a;background:#fff}
+#xscan svg{position:absolute;inset:0;width:100%;height:100%;touch-action:none;overflow:visible}
+#xscan .xs-row,#xscan .xs-bar{display:flex;gap:8px;padding:6px 16px;justify-content:center}#xscan .xs-bar{padding-bottom:14px}
+#xscan button{flex:1;min-width:0;min-height:46px;border-radius:10px;border:1px solid #ffffff40;background:#ffffff14;color:#fff;font-family:inherit;font-weight:600;font-size:14px;padding:6px 8px;line-height:1.2}
+#xscan button.on{background:#fff;color:#111}#xscan button.pri{background:#1f6feb;border-color:#1f6feb}
+#xscan .xs-msg{margin:auto;font-size:16px;text-align:center;padding:24px;line-height:1.5}`;
+  document.head.appendChild(s);
+}
+const scanMoreIn = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', hidden: true });
+document.body.appendChild(scanMoreIn);
+scanMoreIn.onchange = () => { const f = scanMoreIn.files[0]; scanMoreIn.value = ''; const S = SCAN; if (f && S) scanPage(S, f).catch(er => { toast(errText(er)); scanMore(S); }); };
+addEventListener('resize', () => { if (SCAN && SCAN.fit) SCAN.fit(); });
+async function scanOpen(file, o){
+  scanCss();
+  const el = document.createElement('div'); el.id = 'xscan'; document.body.appendChild(el);
+  const S = SCAN = Object.assign({ el, pages: [] }, o);
+  el.onclick = e => { const b = e.target.closest('[data-s]'); if (b && !b.disabled) scanAct(S, b.dataset.s); };
+  scanMsg(S, 'Opening the photo…');
+  try { await scanPage(S, file); } catch (er) { scanClose(S); o.reject(er); }
+}
+function scanMsg(S, m){ S.fit = null; S.el.innerHTML = `<div class="xs-msg">${m}</div>`; }
+function scanClose(S){ S.el.remove(); if (SCAN === S) SCAN = null; }
+function scanLoad(file){
+  return new Promise((res, rej) => { const img = new Image(), u = URL.createObjectURL(file);
+    img.onload = () => { const s = Math.min(1, 2600 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.width * s)); c.height = Math.max(1, Math.round(img.height * s));
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u); res(c); };
+    img.onerror = () => { URL.revokeObjectURL(u); rej(new Error('Could not read that photo')); };
+    img.src = u; });
+}
+async function scanPage(S, file){
+  S.file = file; S.src = await scanLoad(file);
+  const qd = scanFindQuad(S.src); S.found = !!qd;
+  S.quad = qd || scanInset(S.src); scanCrop(S);
+}
+const scanInset = c => { const w = c.width, h = c.height, m = 0.05; return [[w * m, h * m], [w * (1 - m), h * m], [w * (1 - m), h * (1 - m)], [w * m, h * (1 - m)]]; };
+/* paper edges: bright area (Otsu threshold) -> biggest patch -> its 4 outer corners */
+function scanFindQuad(src){
+  const s = Math.min(1, 300 / Math.max(src.width, src.height)), w = Math.max(4, Math.round(src.width * s)), h = Math.max(4, Math.round(src.height * s));
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.drawImage(src, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h).data, n = w * h, L = new Uint8Array(n), hist = new Array(256).fill(0);
+  for (let i = 0; i < n; i++) { const v = (0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2]) | 0; L[i] = v; hist[v]++; }
+  let sum = 0; for (let i = 0; i < 256; i++) sum += i * hist[i];
+  let sB = 0, wB = 0, best = 0, t = 128;
+  for (let i = 0; i < 256; i++) { wB += hist[i]; if (!wB) continue; const wF = n - wB; if (!wF) break; sB += i * hist[i];
+    const mB = sB / wB, mF = (sum - sB) / wF, v = wB * wF * (mB - mF) * (mB - mF); if (v > best) { best = v; t = i; } }
+  const lab = new Uint8Array(n), stack = new Int32Array(n); let top = null;
+  for (let i0 = 0; i0 < n; i0++) {
+    if (L[i0] <= t || lab[i0]) continue;
+    let sp = 0; stack[sp++] = i0; lab[i0] = 1;
+    const r = { cnt: 0, tl: [0, 0, 1e9], br: [0, 0, -1e9], tr: [0, 0, -1e9], bl: [0, 0, 1e9] };
+    while (sp) { const i = stack[--sp], x = i % w, y = (i / w) | 0; r.cnt++;
+      const a = x + y, b = x - y;
+      if (a < r.tl[2]) r.tl = [x, y, a]; if (a > r.br[2]) r.br = [x, y, a]; if (b > r.tr[2]) r.tr = [x, y, b]; if (b < r.bl[2]) r.bl = [x, y, b];
+      if (x > 0 && L[i - 1] > t && !lab[i - 1]) { lab[i - 1] = 1; stack[sp++] = i - 1; }
+      if (x < w - 1 && L[i + 1] > t && !lab[i + 1]) { lab[i + 1] = 1; stack[sp++] = i + 1; }
+      if (y > 0 && L[i - w] > t && !lab[i - w]) { lab[i - w] = 1; stack[sp++] = i - w; }
+      if (y < h - 1 && L[i + w] > t && !lab[i + w]) { lab[i + w] = 1; stack[sp++] = i + w; } }
+    if (!top || r.cnt > top.cnt) top = r;
+  }
+  if (!top || top.cnt < n * 0.15 || top.cnt > n * 0.95) return null;   // nothing like a page, or the whole photo is bright
+  const q = [top.tl, top.tr, top.br, top.bl].map(p => [Math.min(src.width, (p[0] + 0.5) / s), Math.min(src.height, (p[1] + 0.5) / s)]);
+  const area = Math.abs(q.reduce((a, p, i) => { const o = q[(i + 1) % 4]; return a + p[0] * o[1] - o[0] * p[1]; }, 0)) / 2;
+  return area > src.width * src.height * 0.12 ? q : null;
+}
+function scanFit(S, cv){
+  const st = S.el.querySelector('.xs-st'); if (!st) return;
+  const k = Math.min((st.clientWidth - 32) / cv.width, (st.clientHeight - 20) / cv.height);
+  cv.style.width = Math.max(40, Math.floor(cv.width * k)) + 'px'; cv.style.height = Math.max(40, Math.floor(cv.height * k)) + 'px';
+}
+function scanCrop(S){
+  const n = S.pages.length + 1, W = S.src.width, H = S.src.height;
+  S.el.innerHTML = `<div class="xs-top"><b>Scan${S.multi || n > 1 ? ' – page ' + n : ''}</b><span>${S.found ? 'Paper found. Drag a corner if it is not exactly on the edge.' : 'Drag the 4 corners to the corners of the paper.'}</span></div>
+    <div class="xs-st"><div class="xs-box"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polygon fill="rgba(31,111,235,.18)" stroke="#4da3ff" stroke-width="2" vector-effect="non-scaling-stroke"/>
+    ${[0, 1, 2, 3].map(i => `<circle data-c="${i}" fill="rgba(255,255,255,.35)" stroke="#fff" stroke-width="2.5" vector-effect="non-scaling-stroke"/>`).join('')}</svg></div></div>
+    <div class="xs-row"><button data-s="whole">Whole photo</button></div>
+    <div class="xs-bar"><button data-s="cancel">Cancel</button><button data-s="asis">Use photo as is</button><button data-s="next" class="pri">Next</button></div>`;
+  const box = S.el.querySelector('.xs-box'), svg = box.querySelector('svg'), poly = svg.querySelector('polygon'), dots = [...svg.querySelectorAll('circle')];
+  box.insertBefore(S.src, svg);
+  const draw = () => { const r = 15 * W / (parseFloat(S.src.style.width) || W);
+    poly.setAttribute('points', S.quad.map(p => p.join(',')).join(' '));
+    dots.forEach((c, i) => { c.setAttribute('cx', S.quad[i][0]); c.setAttribute('cy', S.quad[i][1]); c.setAttribute('r', r); }); };
+  S.fit = () => { scanFit(S, S.src); draw(); }; S.fit(); S.redraw = draw;
+  let drag = -1;
+  const pt = e => { const b = svg.getBoundingClientRect(); return [Math.max(0, Math.min(W, (e.clientX - b.left) / b.width * W)), Math.max(0, Math.min(H, (e.clientY - b.top) / b.height * H))]; };
+  svg.onpointerdown = e => { const p = pt(e), b = svg.getBoundingClientRect(), k = b.width / W;
+    let bi = -1, bd = 70; S.quad.forEach((c, i) => { const dd = Math.hypot(c[0] - p[0], c[1] - p[1]) * k; if (dd < bd) { bd = dd; bi = i; } });
+    if (bi < 0) return; drag = bi; e.preventDefault(); try { svg.setPointerCapture(e.pointerId); } catch (er) {} };
+  svg.onpointermove = e => { if (drag < 0) return; e.preventDefault(); S.quad[drag] = pt(e); draw(); };
+  svg.onpointerup = svg.onpointercancel = () => { drag = -1; };
+}
+/* square -> 4-corner mapping (perspective), corners in order TL, TR, BR, BL */
+function scanHomog(p){
+  const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = p;
+  const dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3, dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3;
+  let g = 0, h = 0; const den = dx1 * dy2 - dx2 * dy1;
+  if ((Math.abs(dx3) > 1e-9 || Math.abs(dy3) > 1e-9) && Math.abs(den) > 1e-9) { g = (dx3 * dy2 - dx2 * dy3) / den; h = (dx1 * dy3 - dx3 * dy1) / den; }
+  return { a: x1 - x0 + g * x1, b: x3 - x0 + h * x3, c: x0, d: y1 - y0 + g * y1, e: y3 - y0 + h * y3, f: y0, g, h };
+}
+function scanWarp(src, q, max){
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  let W = Math.max(dist(q[0], q[1]), dist(q[3], q[2])), H = Math.max(dist(q[0], q[3]), dist(q[1], q[2]));
+  const k = Math.min(1, max / Math.max(W, H)); W = Math.max(8, Math.round(W * k)); H = Math.max(8, Math.round(H * k));
+  const sw = src.width, sh = src.height, sd = src.getContext('2d').getImageData(0, 0, sw, sh).data;
+  const out = document.createElement('canvas'); out.width = W; out.height = H;
+  const og = out.getContext('2d'), od = og.createImageData(W, H), o = od.data, m = scanHomog(q), xm = sw - 1.001, ym = sh - 1.001, row = sw * 4;
+  for (let j = 0; j < H; j++) { const v = (j + 0.5) / H;
+    for (let i = 0; i < W; i++) { const u = (i + 0.5) / W, z = m.g * u + m.h * v + 1;
+      let x = (m.a * u + m.b * v + m.c) / z - 0.5, y = (m.d * u + m.e * v + m.f) / z - 0.5;
+      x = x < 0 ? 0 : x > xm ? xm : x; y = y < 0 ? 0 : y > ym ? ym : y;
+      const x0 = x | 0, y0 = y | 0, fx = x - x0, fy = y - y0, p = y0 * row + x0 * 4, p2 = p + row, t = (j * W + i) * 4;
+      for (let c = 0; c < 3; c++) { const a = sd[p + c] + (sd[p + 4 + c] - sd[p + c]) * fx, b = sd[p2 + c] + (sd[p2 + 4 + c] - sd[p2 + c]) * fx; o[t + c] = a + (b - a) * fy; }
+      o[t + 3] = 255; } }
+  og.putImageData(od, 0, 0); return out;
+}
+/* clean-up: divide by the paper's own brightness (removes shadows), then stretch -> white paper, dark text, stamps keep their colour */
+function scanFilter(src, mode){
+  if (mode === 'orig') return src;
+  const w = src.width, h = src.height, tw = Math.max(8, Math.round(w / 24));
+  let s = src; while (s.width / 2 >= tw) { const t = document.createElement('canvas'); t.width = Math.max(1, s.width >> 1); t.height = Math.max(1, s.height >> 1); t.getContext('2d').drawImage(s, 0, 0, t.width, t.height); s = t; }
+  const bg = document.createElement('canvas'); bg.width = w; bg.height = h; const bc = bg.getContext('2d'); bc.imageSmoothingQuality = 'high'; bc.drawImage(s, 0, 0, w, h);
+  const bd = bc.getImageData(0, 0, w, h).data, id = src.getContext('2d').getImageData(0, 0, w, h), p = id.data;
+  for (let i = 0; i < p.length; i += 4) {
+    if (mode === 'bw') { const L = (0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2]) / Math.max(24, 0.299 * bd[i] + 0.587 * bd[i + 1] + 0.114 * bd[i + 2]);
+      p[i] = p[i + 1] = p[i + 2] = L < 0.55 ? 0 : L > 0.8 ? 255 : (L - 0.55) / 0.25 * 255; }
+    else for (let c = 0; c < 3; c++) p[i + c] = (p[i + c] / Math.max(24, bd[i + c]) - 0.18) / 0.72 * 255;
+  }
+  const out = document.createElement('canvas'); out.width = w; out.height = h; out.getContext('2d').putImageData(id, 0, 0); return out;
+}
+function scanRot(c){ const o = document.createElement('canvas'); o.width = c.height; o.height = c.width; const g = o.getContext('2d'); g.translate(o.width, 0); g.rotate(Math.PI / 2); g.drawImage(c, 0, 0); return o; }
+function scanView(S){
+  const n = S.pages.length + 1, f = S.filter;
+  S.shown = scanFilter(S.page, f);
+  S.el.innerHTML = `<div class="xs-top"><b>${S.multi || n > 1 ? 'Page ' + n : 'Scan'}</b><span>Check the scan. Choose how it looks.</span></div>
+    <div class="xs-st"><div class="xs-box"></div></div>
+    <div class="xs-row">${[['orig', 'Original'], ['doc', 'Clean document'], ['bw', 'Black &amp; white']].map(([k, t]) => `<button data-s="f-${k}" class="${f === k ? 'on' : ''}">${t}</button>`).join('')}<button data-s="rot" aria-label="Turn">⟳ Turn</button></div>
+    <div class="xs-bar"><button data-s="back">Back</button>${S.multi ? '<button data-s="more">+ Next page</button>' : ''}<button data-s="done" class="pri">${n > 1 ? 'Done – ' + n + ' pages' : 'Done'}</button></div>`;
+  S.el.querySelector('.xs-box').appendChild(S.shown);
+  S.fit = () => scanFit(S, S.shown); S.fit();
+}
+function scanMore(S){
+  const n = S.pages.length;
+  S.fit = null;
+  S.el.innerHTML = `<div class="xs-top"><b>${n} page${n > 1 ? 's' : ''} scanned</b><span>Take a photo of the next page, or finish – all pages are saved as one PDF.</span></div>
+    <div class="xs-msg">Page ${n + 1}</div>
+    <div class="xs-bar"><button data-s="cancel">Cancel</button><button data-s="undo">Remove last page</button></div>
+    <div class="xs-bar"><button data-s="pick" class="pri">Photo of page ${n + 1}</button><button data-s="finish">Finish (${n} page${n > 1 ? 's' : ''})</button></div>`;
+}
+async function scanAct(S, a){
+  if (a === 'cancel') { scanClose(S); S.reject(Object.assign(new Error('Scan cancelled'), { cancel: 1 })); return; }
+  if (a === 'whole') { const w = S.src.width, h = S.src.height; S.quad = [[0, 0], [w, 0], [w, h], [0, h]]; S.redraw(); return; }
+  if (a === 'asis') {
+    if (!S.pages.length) { scanClose(S); shrink(S.file, S.max, S.q).then(S.resolve, S.reject); return; }
+    const k = Math.min(1, S.max / Math.max(S.src.width, S.src.height)), c = document.createElement('canvas');
+    c.width = Math.round(S.src.width * k); c.height = Math.round(S.src.height * k); c.getContext('2d').drawImage(S.src, 0, 0, c.width, c.height);
+    S.page = c; S.filter = 'orig'; scanView(S); return;
+  }
+  if (a === 'next') { scanMsg(S, 'Straightening…'); await new Promise(r => setTimeout(r, 30)); S.page = scanWarp(S.src, S.quad, S.max); S.filter = 'doc'; scanView(S); return; }
+  if (a === 'back') { scanCrop(S); return; }
+  if (a.startsWith('f-')) { S.filter = a.slice(2); scanView(S); return; }
+  if (a === 'rot') { S.page = scanRot(S.page); scanView(S); return; }
+  if (a === 'more') { S.pages.push(S.shown); scanMore(S); return; }
+  if (a === 'undo') { S.pages.pop(); if (!S.pages.length) { scanClose(S); S.reject(Object.assign(new Error('Scan cancelled'), { cancel: 1 })); } else scanMore(S); return; }
+  if (a === 'pick') { scanMoreIn.click(); return; }
+  if (a === 'done' || a === 'finish') {
+    const pages = a === 'done' ? S.pages.concat(S.shown) : S.pages;
+    try { const url = await scanResult(S, pages); scanClose(S); S.resolve(url); }
+    catch (er) { toast(errText(er)); if (a === 'done') scanView(S); else scanMore(S); }
+  }
+}
+async function scanResult(S, pages){
+  if (pages.length === 1) return pages[0].toDataURL('image/jpeg', S.q);
+  scanMsg(S, 'Making the PDF…');
+  if (!window.jspdf) await loadJs('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+  let pdf = null;
+  pages.forEach((c, i) => { const w = 210, h = Math.round(210 * c.height / c.width * 10) / 10, or = w > h ? 'l' : 'p';
+    if (!i) pdf = new window.jspdf.jsPDF({ unit: 'mm', format: [w, h], orientation: or, compress: true }); else pdf.addPage([w, h], or);
+    pdf.addImage(c.toDataURL('image/jpeg', S.q), 'JPEG', 0, 0, w, h); });
+  const url = 'data:application/pdf;base64,' + btoa(pdf.output());
+  if (url.length > 20e6) throw new Error('The PDF is too big – use fewer pages');
+  return url;
+}
 $('photo-input').onchange = async e => {
   const files = [...e.target.files]; e.target.value = '';
   for (const file of files){
@@ -1211,7 +1408,7 @@ function renderDocs(sec){
   const report = cur, k = docKey(sec); report[k] = report[k] || [];
   let p;
   try {
-    p = { src: await shrink(file, 2000, 0.85), uploading: ONLINE };
+    p = { src: await docScan(file, 2000, 0.85, { multi: false }), uploading: ONLINE };
     report[k].push(p); dirty = true; if (cur === report) renderDocs(sec);
     if (!ONLINE){ toast('Photo added. Reading the items works in the online app only.'); return; }
     const what = sec === 'rec' ? 'received' : 'sent out';
@@ -3758,7 +3955,7 @@ xScanIn.onchange = async () => {
   const kind = X.scanKind, target = X.view === 'chqf' ? X.cf : X.f; if (!target) return;
   const btn = document.querySelector(`.x-scanbtn[data-xscan="${kind}"]`), btnTxt = btn ? btn.textContent : ''; if (btn) { btn.disabled = true; btn.textContent = /pdf/i.test(file.type || file.name) ? 'Reading the PDF…' : 'Reading the photo…'; }
   try {
-    const src = await shrink(file, 2000, 0.85), r = await server('expScan', src, kind, X.pin), o = r.data || {};
+    const src = await docScan(file, 2000, 0.85), r = await server('expScan', src, kind, X.pin), o = r.data || {};
     const num2 = v => xr2(String(v == null ? '' : v).replace(/[^\d.]/g, ''));
     const okDate = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? v : '';
     if (kind === 'bill') {
@@ -3802,7 +3999,7 @@ xScanMany.onchange = async () => {
   const num2 = v => xr2(String(v == null ? '' : v).replace(/[^\d.]/g, ''));
   for (const file of files) {
     try {
-      const r = await server('expScan', await shrink(file, 2200, 0.85), 'cheques', X.pin);
+      const r = await server('expScan', await (files.length > 1 ? shrink(file, 2200, 0.85) : docScan(file, 2200, 0.85)), 'cheques', X.pin);
       const list = r.data && Array.isArray(r.data.cheques) ? r.data.cheques : r.data && r.data.chequeNo ? [r.data] : [];
       list.forEach(o => cb.rows.push({ dir: cb.dir, no: String(o.chequeNo || '').replace(/\D/g, ''), date: /^\d{4}-\d{2}-\d{2}$/.test(String(o.date || '')) ? o.date : '',
         amount: num2(o.amount) ? num2(o.amount).toFixed(2) : '', dBank: String(o.bank || '').trim(), party: String((cb.dir === 'Issued' ? o.payee : o.drawer) || cb.party || '').trim(),
@@ -5352,7 +5549,7 @@ xStmtScan.onchange = async () => {
   for (const f of files) {
     try {
       const src = /pdf/.test(f.type) ? await new Promise((res, rej) => { if (f.size > 8e6) return rej(new Error('PDF is too big (over 8 MB)')); const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); })
-        : await shrink(f, 2400, 0.85);
+        : await (files.length > 1 ? shrink(f, 2400, 0.85) : docScan(f, 2400, 0.85));
       const r = await server('expScanSupplierStatement', src, X.pin), o = r.data;
       if (!o) { toast('A page could not be read: ' + (r.note || '')); }
       else { (o.lines || []).forEach(l => { const date = xParseDate(l.date); if (date && (+l.debit || +l.credit)) sr.lines.push({ date, docNo: String(l.docNo || ''), desc: String(l.desc || ''), debit: xr2(Math.abs(+l.debit || 0)), credit: xr2(Math.abs(+l.credit || 0)) }); });
@@ -6564,7 +6761,7 @@ $('x-photo').onchange = async e => {
   }
   if (file && !X.f && X.addRc) {   // add a receipt to a saved entry (missing receipts list / entry details)
     const id = X.addRc; X.addRc = ''; toast('Uploading receipt…');
-    try { const r = await server('expUpload', await shrink(file, 1600, 0.75), X.pin);
+    try { const r = await server('expUpload', await docScan(file, 2000, 0.8), X.pin);
       X.d = await server('expAddReceipt', id, [{ id: r.id }], X.pin); keep('exp.cache', X.d); toast('Receipt added');
       if (X.view === 'detail') xDetail(id); else xGo(X.view === 'miss' ? 'miss' : X.view); }
     catch (er) { toast('Receipt not added: ' + errText(er)); }
@@ -6572,7 +6769,7 @@ $('x-photo').onchange = async e => {
   }
   if (!file || !X.f) return;
   const p = { uploading: true, src: '' }; X.f.receipts.push(p);
-  try { p.src = await shrink(file, 1600, 0.75); xRc();
+  try { p.src = await docScan(file, 2000, 0.8); xRc();
     const r = await server('expUpload', p.src, X.pin); p.id = r.id; p.uploading = false; xRc(); }
   catch (er) { X.f.receipts.splice(X.f.receipts.indexOf(p), 1); xRc(); toast('Photo not uploaded: ' + errText(er)); }
 };
