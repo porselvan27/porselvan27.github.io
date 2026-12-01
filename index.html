@@ -4188,7 +4188,7 @@ function xSitePage(code){
 }
 /* Client view: a private link for the client – progress, stages and status only (the page is made on the server; no money / costs / suppliers) */
 const xClientMgr = () => !!(X.d && X.d.user && /Admin|Approver/.test(X.d.user.role));
-const xClientUrl = L => L ? (X.d.clientBase || '') + '?c=' + L.token : '';
+const xClientUrl = L => L ? (X.d.clientBase || '') + '?client=' + L.token : '';
 function xClientWa(code, url){
   const s = xSite(code) || {}; let p = String(s.phone || '').replace(/\D/g, '');
   if (/^00/.test(p)) p = p.slice(2); if (/^0\d{9}$/.test(p)) p = '971' + p.slice(1); if (/^5\d{8}$/.test(p)) p = '971' + p;
