@@ -4168,7 +4168,7 @@ function xSitePage(code){
   const reps = xReps(code), L = (X.d.letters || []).filter(l => l.site === code && l.status !== 'Cancelled');
   const sch = xSch(code), sst = sch ? xSchStats(sch) : null;
   const tabs = [['over', 'Overview'], ['dsr', 'Daily Reports' + (reps.length ? ' · ' + reps.length : '')], ['prog', 'Progress' + (sst ? ' · ' + Math.round(sst.actual) + '%' : '')], ['gantt', 'Gantt chart'],
-    ['ltr', 'Letters' + (L.length ? ' · ' + L.length : '')]].concat(all ? [['money', 'Money']] : []);
+    ['ltr', 'Letters' + (L.length ? ' · ' + L.length : '')]].concat(all ? [['money', 'Money']] : []).concat(xClientMgr() ? [['client', 'Client view']] : []);
   const head = `<div class="x-sp-head"><small>PROJECT ${esc(code)}${s.status && s.status !== 'Active' ? ' · ' + esc(s.status).toUpperCase() : ''}</small><h2>${esc(s.project || s.client || 'Project ' + code)}</h2>
       <div>${esc([s.client && s.project ? s.client : '', s.plot ? 'Plot ' + s.plot : '', s.location, s.consultant ? 'Consultant ' + s.consultant : ''].filter(Boolean).join(' · ') || (all ? 'Tap Details to fill the project details' : ''))}</div></div>
     <div class="x-chips" style="margin:10px 0 12px;flex-wrap:nowrap;overflow-x:auto">${tabs.map(([k, t]) => `<button type="button" class="${tab === k ? 'on' : ''}" data-xptab="${k}" style="white-space:nowrap">${t}</button>`).join('')}</div>`;
@@ -4181,9 +4181,49 @@ function xSitePage(code){
   else if (tab === 'gantt') body = xProjGantt(code);
   else if (tab === 'ltr') body = `<div class="x-big"><button class="in" data-xltrsitenew="${esc(code)}">+ Letter / report<small>EOT, NCR, RFI, inspection, delay notice…</small></button></div>
       <div class="x-list" style="margin-top:10px">${L.map(xLtrRow).join('') || '<div class="empty">No letters for this project yet.</div>'}</div>`;
-  else body = xProjMoney(code);
+  else if (tab === 'client' && xClientMgr()) body = xProjClient(code);
+  else body = all ? xProjMoney(code) : xProjOverview(code, reps, L);
   xMain().innerHTML = head + body + foot;
   $('exp').scrollTop = 0;
+}
+/* Client view: a private link for the client – progress, stages and status only (the page is made on the server; no money / costs / suppliers) */
+const xClientMgr = () => !!(X.d && X.d.user && /Admin|Approver/.test(X.d.user.role));
+const xClientUrl = L => L ? (X.d.clientBase || '') + '?c=' + L.token : '';
+function xClientWa(code, url){
+  const s = xSite(code) || {}; let p = String(s.phone || '').replace(/\D/g, '');
+  if (/^00/.test(p)) p = p.slice(2); if (/^0\d{9}$/.test(p)) p = '971' + p.slice(1); if (/^5\d{8}$/.test(p)) p = '971' + p;
+  const txt = `Dear ${s.client || 'Sir / Madam'},\nYou can follow the progress of your project${s.project ? ' (' + s.project + ')' : ''} at any time on this private link:\n${url}\n\nAl Tarwi Building Contracting`;
+  return 'https://wa.me/' + (/^\d{10,15}$/.test(p) ? p : '') + '?text=' + encodeURIComponent(txt);
+}
+function xProjClient(code){
+  const L = (X.d.clientLinks || []).find(l => l.site === code), o = L ? L.opts : { photos: true }, url = xClientUrl(L);
+  const tog = (k, t, sub) => `<label class="x-tog" style="display:block;margin:8px 0"><input type="checkbox" id="xcl-${k}" ${o[k] ? 'checked' : ''}> ${t}${sub ? `<br><small class="hint">${sub}</small>` : ''}</label>`;
+  return `<div class="card" style="margin-bottom:10px"><div class="body"><b>Private progress link for the client</b>
+      <p class="hint" style="margin:6px 0 0">The client opens it on any phone, without a PIN. It shows the progress, stages and status of <b>this project only</b>.
+      It never shows amounts, costs, profit, budgets, suppliers, subcontractors, manpower, staff, bank details, letters or remarks.</p></div></div>
+    ${L ? `<div class="card" style="margin-bottom:10px"><div class="body">
+      <div class="x-vrow"><span>Link</span><b style="color:${L.active ? 'var(--green,#1e9e5a)' : '#a93226'}">${L.active ? 'Active' : 'Turned off'}</b></div>
+      <div class="x-vrow"><span>Opened by the client</span><b>${L.views ? L.views + ' time' + (L.views > 1 ? 's' : '') + (L.seen ? ' · last ' + dmy(String(L.seen).slice(0, 10)) : '') : 'Not yet'}</b></div>
+      <input id="xcl-url" readonly value="${esc(url)}" style="width:100%;margin:8px 0;font-size:13px" onclick="this.select()">
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn" data-xclcopy style="flex:1">Copy link</button>
+        <button type="button" class="btn" data-xclopen="${esc(xClientWa(code, url))}" style="flex:1;background:#1e9e5a">Send on WhatsApp</button></div>
+      <button type="button" class="btn sec" data-xclopen="${esc(url)}" style="width:100%;margin-top:8px">Open – see what the client sees</button></div></div>` : ''}
+    <div class="x-sec">What the client sees</div>
+    <div class="card"><div class="body">
+      <p class="hint" style="margin:0 0 6px">Always shown: work done %, stages, work in progress, coming next, milestones, start and planned completion (from the Progress tab).</p>
+      ${tog('photos', 'Latest site photos', 'From the Daily Reports (site photos only – never delivery notes or receipts)')}
+      ${tog('work', 'Work done on site (text of the Daily Reports)', 'Only if your reports do not mention prices, suppliers or subcontractors')}
+      ${tog('plan', 'Planned % by today (on schedule / behind)')}
+      ${tog('vos', 'Variations – title and status only', 'No amounts')}
+      ${tog('snags', 'Snag list – open / fixed / closed')}
+      ${tog('pay', 'Payment stages – status only (applied for / paid)', 'No amounts')}
+      <label style="display:block;margin-top:10px">Message to the client (optional)<textarea id="xcl-msg" rows="3" style="width:100%" placeholder="e.g. Roof slab casting planned for next week.">${esc(o.msg || '')}</textarea></label>
+    </div></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">
+      ${L ? `<button type="button" class="btn" data-xcl="save" style="flex:1">Save changes</button>
+        <button type="button" class="btn sec" data-xcl="${L.active ? 'off' : 'on'}" style="flex:1">${L.active ? 'Turn off link' : 'Turn on link'}</button>
+        <button type="button" class="btn sec" data-xcl="new" style="flex:1">Make a new link</button>`
+      : `<button type="button" class="btn" data-xcl="create" style="flex:1">Create client link</button>`}</div>`;
 }
 /* Overview: the project at a glance */
 function xProjOverview(code, reps, L){
@@ -6176,6 +6216,22 @@ $('exp').addEventListener('click', async e => {
   if (D.xstmtprint) return xStmtPrint(D.xstmtprint);
   /* projects */
   if (D.xptab) { X.projTab = D.xptab; return xSitePage(X.siteCode); }
+  if (D.xcl) { const code = X.siteCode, act = D.xcl;
+    if (act === 'new' && !confirm('Make a new link? The old link stops working – send the new link to the client.')) return;
+    if (act === 'off' && !confirm('Turn off the link? The client cannot open it until you turn it on again.')) return;
+    const ck = k => { const el = $('xcl-' + k); return !!(el && el.checked); };
+    const opts = act === 'off' || act === 'on' ? null : { photos: ck('photos'), work: ck('work'), plan: ck('plan'), vos: ck('vos'), snags: ck('snags'), pay: ck('pay'), msg: ($('xcl-msg') || {}).value || '' };
+    b.disabled = true;
+    try { X.d = await server('expClientLink', code, act, opts, X.pin); keep('exp.cache', X.d);
+      toast({ create: 'Client link created – copy it or send it on WhatsApp', save: 'Saved – the client page shows this now', off: 'Link turned off', on: 'Link turned on', new: 'New link made – the old one no longer works' }[act]); }
+    catch (er) { toast(errText(er)); }
+    if (X.view === 'site' && X.siteCode === code) xSitePage(code); return; }
+  if (D.xclopen) { window.open(D.xclopen, '_blank', 'noopener'); return; }
+  if (D.xclcopy != null) { const el = $('xcl-url'); if (!el) return;
+    const done = () => toast('Link copied');
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(el.value).then(done, () => { el.select(); document.execCommand('copy'); done(); });
+    else { el.select(); document.execCommand('copy'); done(); }
+    return; }
   /* progress + programme */
   if (D.xschnew) { const code = D.xschnew, st = ($('xs-start') || {}).value || today(), mo = +($('xs-months') || {}).value || 0;
     if (!(mo > 0)) return toast('Enter the duration in months');
