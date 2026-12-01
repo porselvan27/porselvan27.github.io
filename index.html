@@ -6651,8 +6651,10 @@ $('exp').addEventListener('click', async e => {
       receipts: c.photo && c.photo.id ? [{ id: c.photo.id }] : [] };
     return xNew('CLIENT RECEIPT'); }
   if (D.xchqpay) { const c = (X.d.cheques || []).find(x => x.id === D.xchqpay); if (!c) return;
-    let owe = 0; try { owe = xLedger(c.party).bal || 0; } catch (e) {}
-    X.preRec = { alloc: c.site || '', party: c.party || '', amount: xr2(c.amount).toFixed(2), method: 'Cheque', chqNo: c.no, chqDate: c.date, bank: c.account || '', linkChq: c.id, onAcct: owe > 0.5,
+    const pk = xKey(c.party), P = X.d.parties || [], mp = P.find(p => xKey(p.name) === pk) || P.find(p => xKey(p.name) && (pk.indexOf(xKey(p.name)) === 0 || xKey(p.name).indexOf(pk) === 0));   // same supplier, slightly different name
+    const party = mp ? mp.name : (c.party || '');
+    let owe = 0; try { owe = xLedger(party).bal || 0; } catch (e) {}
+    X.preRec = { alloc: c.site || '', party, amount: xr2(c.amount).toFixed(2), method: 'Cheque', chqNo: c.no, chqDate: c.date, bank: c.account || '', linkChq: c.id, onAcct: owe > 0.5,
       receipts: c.photo && c.photo.id ? [{ id: c.photo.id }] : [] };
     return xNew('EXPENSE'); }
   if (D.xchqnew) return xChqForm(D.xchqnew);
