@@ -4189,10 +4189,11 @@ function xSitePage(code){
 /* Client view: a private link for the client – progress, stages and status only (the page is made on the server; no money / costs / suppliers) */
 const xClientMgr = () => !!(X.d && X.d.user && /Admin|Approver/.test(X.d.user.role));
 const xClientUrl = L => L ? (X.d.clientBase || '') + '?client=' + L.token : '';
-function xClientWa(code, url){
+function xClientWa(code, url, ar){
   const s = xSite(code) || {}; let p = String(s.phone || '').replace(/\D/g, '');
   if (/^00/.test(p)) p = p.slice(2); if (/^0\d{9}$/.test(p)) p = '971' + p.slice(1); if (/^5\d{8}$/.test(p)) p = '971' + p;
-  const txt = `Dear ${s.client || 'Sir / Madam'},\nYou can follow the progress of your project${s.project ? ' (' + s.project + ')' : ''} at any time on this private link:\n${url}\n\nAl Tarwi Building Contracting`;
+  const txt = ar ? `السيد / ${s.client || 'المالك'} المحترم،\nيمكنكم متابعة تقدم العمل في مشروعكم${s.project ? ' (' + s.project + ')' : ''} في أي وقت عبر هذا الرابط الخاص:\n${url}\n\nAl Tarwi Building Contracting`
+    : `Dear ${s.client || 'Sir / Madam'},\nYou can follow the progress of your project${s.project ? ' (' + s.project + ')' : ''} at any time on this private link:\n${url}\n\nAl Tarwi Building Contracting`;
   return 'https://wa.me/' + (/^\d{10,15}$/.test(p) ? p : '') + '?text=' + encodeURIComponent(txt);
 }
 function xProjClient(code){
@@ -4206,11 +4207,14 @@ function xProjClient(code){
       <div class="x-vrow"><span>Opened by the client</span><b>${L.views ? L.views + ' time' + (L.views > 1 ? 's' : '') + (L.seen ? ' · last ' + dmy(String(L.seen).slice(0, 10)) : '') : 'Not yet'}</b></div>
       <input id="xcl-url" readonly value="${esc(url)}" style="width:100%;margin:8px 0;font-size:13px" onclick="this.select()">
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn" data-xclcopy style="flex:1">Copy link</button>
-        <button type="button" class="btn" data-xclopen="${esc(xClientWa(code, url))}" style="flex:1;background:#1e9e5a">Send on WhatsApp</button></div>
+        <button type="button" class="btn" data-xclopen="${esc(xClientWa(code, url, o.lang === 'ar'))}" style="flex:1;background:#1e9e5a">Send on WhatsApp${o.lang === 'ar' ? ' (Arabic)' : ''}</button></div>
       <button type="button" class="btn sec" data-xclopen="${esc(url)}" style="width:100%;margin-top:8px">Open – see what the client sees</button></div></div>` : ''}
     <div class="x-sec">What the client sees</div>
     <div class="card"><div class="body">
-      <p class="hint" style="margin:0 0 6px">Always shown: work done %, stages, work in progress, coming next, milestones, start and planned completion (from the Progress tab).</p>
+      <label style="display:block;margin:0 0 10px">Page language (the client can switch with one tap)
+        <select id="xcl-lang" style="width:100%"><option value="en"${o.lang !== 'ar' ? ' selected' : ''}>English</option><option value="ar"${o.lang === 'ar' ? ' selected' : ''}>العربية – Arabic</option></select></label>
+      <p class="hint" style="margin:0 0 6px">Always shown: work done %, stages, work in progress, coming next, milestones, start and planned completion (from the Progress tab).
+        In Arabic, the standard programme is in fixed Arabic; anything typed by hand is translated automatically once and kept in the <b>ClientArabic</b> tab of the expense sheet, where you can correct it.</p>
       ${tog('photos', 'Latest site photos', 'From the Daily Reports (site photos only – never delivery notes or receipts)')}
       ${tog('work', 'Work done on site (text of the Daily Reports)', 'Only if your reports do not mention prices, suppliers or subcontractors')}
       ${tog('plan', 'Planned % by today (on schedule / behind)')}
@@ -6220,7 +6224,7 @@ $('exp').addEventListener('click', async e => {
     if (act === 'new' && !confirm('Make a new link? The old link stops working – send the new link to the client.')) return;
     if (act === 'off' && !confirm('Turn off the link? The client cannot open it until you turn it on again.')) return;
     const ck = k => { const el = $('xcl-' + k); return !!(el && el.checked); };
-    const opts = act === 'off' || act === 'on' ? null : { photos: ck('photos'), work: ck('work'), plan: ck('plan'), vos: ck('vos'), snags: ck('snags'), pay: ck('pay'), msg: ($('xcl-msg') || {}).value || '' };
+    const opts = act === 'off' || act === 'on' ? null : { photos: ck('photos'), work: ck('work'), plan: ck('plan'), vos: ck('vos'), snags: ck('snags'), pay: ck('pay'), msg: ($('xcl-msg') || {}).value || '', lang: ($('xcl-lang') || {}).value === 'ar' ? 'ar' : 'en' };
     b.disabled = true;
     try { X.d = await server('expClientLink', code, act, opts, X.pin); keep('exp.cache', X.d);
       toast({ create: 'Client link created – copy it or send it on WhatsApp', save: 'Saved – the client page shows this now', off: 'Link turned off', on: 'Link turned on', new: 'New link made – the old one no longer works' }[act]); }
