@@ -729,9 +729,9 @@ html[dir=rtl] body{font-family:var(--f-body),'Segoe UI',Tahoma,'Noto Sans Arabic
 html[dir=rtl] *{letter-spacing:0 !important}
 html[dir=rtl] nav{direction:ltr}html[dir=rtl] input,html[dir=rtl] textarea,html[dir=rtl] select{unicode-bidi:plaintext}
 html[dir=rtl] #sheet,html[dir=rtl] .doc-page,html[dir=rtl] .x-gantt,html[dir=rtl] .gantt,html[dir=rtl] svg,html[dir=rtl] input[type=number],html[dir=rtl] input[inputmode=decimal],html[dir=rtl] input[inputmode=numeric],html[dir=rtl] input[type=tel],html[dir=rtl] input[type=email]{direction:ltr}
-.x-main>*{animation:xin .45s var(--ease) both}.x-main>*:nth-child(2){animation-delay:.05s}.x-main>*:nth-child(3){animation-delay:.1s}.x-main>*:nth-child(4){animation-delay:.15s}.x-main>*:nth-child(5){animation-delay:.2s}.x-main>*:nth-child(n+6){animation-delay:.25s}
-.x-list>.x-it:nth-child(-n+12){animation:xin .4s var(--ease) both}.x-list>.x-it:nth-child(2){animation-delay:.03s}.x-list>.x-it:nth-child(3){animation-delay:.06s}.x-list>.x-it:nth-child(4){animation-delay:.09s}.x-list>.x-it:nth-child(n+5){animation-delay:.12s}
-.x-main>.x-save,.x-main>[hidden]{animation:none}
+.x-main.anim>*{animation:xin .4s var(--ease) both}.x-main.anim>*:nth-child(2){animation-delay:.04s}.x-main.anim>*:nth-child(3){animation-delay:.08s}.x-main.anim>*:nth-child(4){animation-delay:.12s}.x-main.anim>*:nth-child(n+5){animation-delay:.16s}
+.x-main.anim .x-list>.x-it:nth-child(-n+12){animation:xin .35s var(--ease) both}
+.x-main.anim>.x-save,.x-main.anim>[hidden]{animation:none}
 @keyframes xin{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 button:active{transform:scale(.97)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -2305,7 +2305,10 @@ const xChqOk = () => !!(X.d && X.d.user && (X.d.user.role === 'Admin' || X.d.use
 const xSeesAll = () => X.d && /Admin|Approver|Viewer/.test(X.d.user.role);
 const xCanAdd = () => X.d && X.d.user.role !== 'Viewer' && X.d.user.role !== 'Approver';
 const xCanBill = () => X.d && /Admin|Approver/.test(X.d.user.role);        // supplier bills, suppliers list
-const xMain = () => $('x-main');
+/* the entrance animation plays only when a NEW screen opens – never when the same screen redraws (typing, ticking, chips) */
+const xMain = () => { const el = $('x-main'), v = X.view + '|' + (X.siteCode || '') + '|' + (X.projTab || '');
+  if (v !== xMain.lv) { xMain.lv = v; el.classList.remove('anim'); void el.offsetWidth; el.classList.add('anim'); clearTimeout(xMain.t); xMain.t = setTimeout(() => el.classList.remove('anim'), 800); }
+  return el; };
 
 /* screen history inside Expenses / Projects (pages only; a detail or form screen goes back to the page it was opened from) */
 function xPush(v){
@@ -7261,7 +7264,7 @@ window.XPUSH_LOG=[];window.xPushLog=function(m){try{XPUSH_LOG.push(new Date().to
 OneSignalDeferred.push(async function(OneSignal){try{await OneSignal.init({appId:'4f20169d-1365-467f-9a03-de44ccb38633',serviceWorkerPath:'OneSignalSDKWorker.js',serviceWorkerParam:{scope:'/'},notifyButton:{enable:false},promptOptions:{autoPrompt:false}});window.XPUSH=OneSignal;xPushLog('ready');
 try{OneSignal.User.PushSubscription.addEventListener('change',function(e){var c=e&&e.current||{};xPushLog('sub change: optedIn='+c.optedIn+' token='+(c.token?'yes':'no')+' id='+(c.id?String(c.id).slice(0,8):'-'));});}catch(e){}
 try{OneSignal.Notifications.addEventListener('permissionChange',function(p){xPushLog('permission: '+p);});}catch(e){}
-if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612031428';
+if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612031435';
 (function(){var hadSW='serviceWorker' in navigator&&navigator.serviceWorker.controller,re=false;
 if('serviceWorker' in navigator){navigator.serviceWorker.register('OneSignalSDKWorker.js');
  navigator.serviceWorker.addEventListener('controllerchange',function(){if(hadSW&&!re){re=true;location.reload();}});}
