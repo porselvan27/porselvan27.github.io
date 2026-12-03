@@ -3010,7 +3010,7 @@ function xForm(){
     <div><label for="xf-ref">Bank reference</label><input id="xf-ref" data-xi="ref" value="${esc(f.ref || '')}"></div>
     <p class="hint">${f.source === 'Cash deposit' ? 'Cash leaves the cash box above and goes into the bank.' : f.source === 'Bank charges' ? 'Charges, commission, cheque book fees – money out of the bank.' : f.source === 'Other income' ? 'Money into the bank that is not a client payment (refund, interest…).' : 'Moves money between your own accounts.'}</p>`
     : out || bl ? `
-    <div class="x-two"><div><label for="xf-alloc">Site / overhead</label>${f.splitOn ? `<input value="${(f.splits || []).filter(x => x.site).length} sites – see split below" disabled>` : `<select id="xf-alloc" data-xi="alloc">${opt('', 'Choose…', f.alloc)}
+    <div class="x-two"><div><label for="xf-alloc">Site / overhead</label>${f.splitOn ? `<input value="${(f.splits || []).filter(x => x.site).length} sites – see split below" disabled>` : `<select id="xf-alloc" data-xi="alloc">${opt('', f.onAcct ? 'Not needed – supplier account' : 'Choose…', f.alloc)}
         <optgroup label="Sites">${sites.map(x => opt(x.code, x.code + (x.client ? ' – ' + x.client.split(' ').slice(0, 2).join(' ') : ''), f.alloc)).join('')}</optgroup>
         <optgroup label="Overheads">${s.overheads.map(o => opt(o, o, f.alloc)).join('')}</optgroup></select>`}</div>
       <div><label for="xf-cat">Category</label><select id="xf-cat" data-xi="cat">${opt('', 'Choose…', f.cat)}${d.cats.map(c => opt(c.name, c.name, f.cat)).join('')}</select></div></div>
@@ -3027,7 +3027,7 @@ function xForm(){
       <input id="xf-party" data-xi="party" list="x-parties" value="${esc(f.party || '')}" placeholder="${bl ? 'or type a new name' : 'or type a name (new supplier or a person)'}" style="margin-top:6px"></div>
     ${oweHint}
     ${bl ? `<p class="hint">No money moves now. The bill goes on <b>${esc(f.party || 'their')}</b> statement as money we owe, and counts in the site cost. Pay it later with <b>I paid for something</b> → tick <b>Pays a bill already entered</b>.</p>` : `
-    ${f.party ? `<label class="x-tog"><input type="checkbox" data-xi="onAcct" ${f.onAcct ? 'checked' : ''}> Pays a bill already entered (supplier account) – not a new cost</label>` : ''}
+    ${f.party ? `<label class="x-tog"><input type="checkbox" data-xi="onAcct" ${f.onAcct ? 'checked' : ''}> Pays the supplier account (bills entered now or later) – no site needed, not a new cost</label>` : ''}
     <div><label>Payment method</label>${chips('method', XPAY)}</div>
     ${f.method === XOWNTR ? `<div><label for="xf-ref">Transfer reference (your bank)</label><input id="xf-ref" data-xi="ref" value="${esc(f.ref || '')}" placeholder="e.g. ADCB ref / screenshot no."></div>
       <p class="hint">Use this when you paid with the <b>company cash you hold</b>, by depositing it in your own account and transferring. It comes out of your cash box – not the company bank, and not "own pocket".</p>` : ''}
@@ -7261,7 +7261,7 @@ window.XPUSH_LOG=[];window.xPushLog=function(m){try{XPUSH_LOG.push(new Date().to
 OneSignalDeferred.push(async function(OneSignal){try{await OneSignal.init({appId:'4f20169d-1365-467f-9a03-de44ccb38633',serviceWorkerPath:'OneSignalSDKWorker.js',serviceWorkerParam:{scope:'/'},notifyButton:{enable:false},promptOptions:{autoPrompt:false}});window.XPUSH=OneSignal;xPushLog('ready');
 try{OneSignal.User.PushSubscription.addEventListener('change',function(e){var c=e&&e.current||{};xPushLog('sub change: optedIn='+c.optedIn+' token='+(c.token?'yes':'no')+' id='+(c.id?String(c.id).slice(0,8):'-'));});}catch(e){}
 try{OneSignal.Notifications.addEventListener('permissionChange',function(p){xPushLog('permission: '+p);});}catch(e){}
-if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612031351';
+if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612031428';
 (function(){var hadSW='serviceWorker' in navigator&&navigator.serviceWorker.controller,re=false;
 if('serviceWorker' in navigator){navigator.serviceWorker.register('OneSignalSDKWorker.js');
  navigator.serviceWorker.addEventListener('controllerchange',function(){if(hadSW&&!re){re=true;location.reload();}});}
