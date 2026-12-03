@@ -7261,6 +7261,18 @@ window.XPUSH_LOG=[];window.xPushLog=function(m){try{XPUSH_LOG.push(new Date().to
 OneSignalDeferred.push(async function(OneSignal){try{await OneSignal.init({appId:'4f20169d-1365-467f-9a03-de44ccb38633',serviceWorkerPath:'OneSignalSDKWorker.js',serviceWorkerParam:{scope:'/'},notifyButton:{enable:false},promptOptions:{autoPrompt:false}});window.XPUSH=OneSignal;xPushLog('ready');
 try{OneSignal.User.PushSubscription.addEventListener('change',function(e){var c=e&&e.current||{};xPushLog('sub change: optedIn='+c.optedIn+' token='+(c.token?'yes':'no')+' id='+(c.id?String(c.id).slice(0,8):'-'));});}catch(e){}
 try{OneSignal.Notifications.addEventListener('permissionChange',function(p){xPushLog('permission: '+p);});}catch(e){}
-if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('OneSignalSDKWorker.js');</script>
+if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612031351';
+(function(){var hadSW='serviceWorker' in navigator&&navigator.serviceWorker.controller,re=false;
+if('serviceWorker' in navigator){navigator.serviceWorker.register('OneSignalSDKWorker.js');
+ navigator.serviceWorker.addEventListener('controllerchange',function(){if(hadSW&&!re){re=true;location.reload();}});}
+setTimeout(function(){var d=document.getElementById('h-date');if(d&&d.textContent)return;
+ var o=document.createElement('div');o.style.cssText='position:fixed;inset:0;z-index:99999;background:#F4F8FD;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;font:16px system-ui,sans-serif;color:#1F2A6B';
+ o.innerHTML='<b style="font-size:19px">The app is taking too long to open</b><span>Tap Repair: the old copy on this phone is cleared and the latest version loads. Your PIN and drafts are kept.</span><span dir="rtl">التطبيق يستغرق وقتاً طويلاً. اضغط إصلاح لتحميل أحدث نسخة.</span><button id="fixapp" style="font:600 17px system-ui;padding:14px 28px;border:0;border-radius:14px;background:#1D7FD1;color:#fff">Repair app / إصلاح</button><button onclick="location.reload()" style="font:15px system-ui;padding:10px 20px;border:1px solid #D6E2F1;border-radius:12px;background:#fff;color:#1F2A6B">Try again</button>';
+ document.body.appendChild(o);
+ document.getElementById('fixapp').onclick=function(){this.textContent='Repairing…';var p=[];
+  if('serviceWorker' in navigator)p.push(navigator.serviceWorker.getRegistrations().then(function(r){return Promise.all(r.map(function(x){return x.unregister();}));}));
+  if(window.caches)p.push(caches.keys().then(function(k){return Promise.all(k.map(function(x){return caches.delete(x);}));}));
+  Promise.all(p).then(function(){location.replace(location.pathname+'?r='+Date.now());},function(){location.reload();});};
+},12000);})();</script>
 </body>
 </html>
