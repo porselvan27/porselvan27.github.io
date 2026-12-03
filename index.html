@@ -1009,15 +1009,16 @@ function arWord(k){
 function arText(n){
   const p = n.parentNode; if (!p || arSkip(p)) return;
   const raw = n.nodeValue, k = arKey(raw); if (!k || !/[A-Za-z]/.test(k)) return;
-  const t = arWord(k); if (!t) return;
+  const t = arWord(k); if (!t || t === k) return;                                   // same text (codes like AED): change nothing, or it loops
+  const nv = raw.match(/^\s*/)[0] + t + raw.match(/\s*$/)[0]; if (nv === raw) return;
   if (p.nodeName === 'OPTION' && !p.hasAttribute('value')) p.setAttribute('value', p.textContent);           // keep the value the code reads
   if (n.__en == null) n.__en = raw;
-  n.nodeValue = raw.match(/^\s*/)[0] + t + raw.match(/\s*$/)[0];
+  n.nodeValue = nv;
 }
 function arAttr(el){
   if (arSkip(el) && !/^(INPUT|TEXTAREA)$/.test(el.nodeName)) return;
   if (el.closest && el.closest('#sheet,.doc-page,[data-noar]')) return;
-  ['placeholder', 'title', 'aria-label'].forEach(a => { const v = el.getAttribute && el.getAttribute(a); if (!v) return; const t = arWord(arKey(v)); if (!t) return;
+  ['placeholder', 'title', 'aria-label'].forEach(a => { const v = el.getAttribute && el.getAttribute(a); if (!v) return; const t = arWord(arKey(v)); if (!t || t === v || t === arKey(v)) return;
     (el.__enA || (el.__enA = {}))[a] = el.__enA[a] != null ? el.__enA[a] : v; el.setAttribute(a, t); });
 }
 function arWalk(root){
@@ -7264,7 +7265,7 @@ window.XPUSH_LOG=[];window.xPushLog=function(m){try{XPUSH_LOG.push(new Date().to
 OneSignalDeferred.push(async function(OneSignal){try{await OneSignal.init({appId:'4f20169d-1365-467f-9a03-de44ccb38633',serviceWorkerPath:'OneSignalSDKWorker.js',serviceWorkerParam:{scope:'/'},notifyButton:{enable:false},promptOptions:{autoPrompt:false}});window.XPUSH=OneSignal;xPushLog('ready');
 try{OneSignal.User.PushSubscription.addEventListener('change',function(e){var c=e&&e.current||{};xPushLog('sub change: optedIn='+c.optedIn+' token='+(c.token?'yes':'no')+' id='+(c.id?String(c.id).slice(0,8):'-'));});}catch(e){}
 try{OneSignal.Notifications.addEventListener('permissionChange',function(p){xPushLog('permission: '+p);});}catch(e){}
-if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612031435';
+if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612031441';
 (function(){var hadSW='serviceWorker' in navigator&&navigator.serviceWorker.controller,re=false;
 if('serviceWorker' in navigator){navigator.serviceWorker.register('OneSignalSDKWorker.js');
  navigator.serviceWorker.addEventListener('controllerchange',function(){if(hadSW&&!re){re=true;location.reload();}});}
