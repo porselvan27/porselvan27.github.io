@@ -2565,7 +2565,7 @@ function xAdvances(){
 }
 const xToReimb = () => X.d.txns.filter(t => t.type === 'EXPENSE' && /own pocket/i.test(t.method) && !t.reimb && !/Cancelled|Rejected/.test(t.status));
 function xHome(){
-  const d = X.d, box = xBox(), b = d.balances[box] || { opening: 0, in: 0, out: 0, bal: 0 }, t0 = today(), m0 = t0.slice(0, 7);
+  const d = X.d, box = xSeesAll() && X.boxView && (d.boxes || []).indexOf(X.boxView) >= 0 ? X.boxView : xBox(), b = d.balances[box] || { opening: 0, in: 0, out: 0, bal: 0 }, t0 = today(), m0 = t0.slice(0, 7);
   const scope = xSeesAll() ? d.txns : d.txns.filter(t => t.box === box || t.by === d.user.name);
   const live = scope.filter(t => !/Cancelled|Rejected/.test(t.status) && t.type === 'EXPENSE');
   const sum = a => a.reduce((s, t) => s + t.amount, 0);
@@ -2577,6 +2577,7 @@ function xHome(){
     <div class="x-bal${b.bal < 0 ? ' neg' : ''}"><small>${box ? 'CASH IN HAND · ' + esc(box.toUpperCase()) : 'NO CASH BOX'}</small>
       <b><span>AED</span>${aed(b.bal)}</b>
       <div class="x-row"><div><i>Opening</i>${aed(b.opening)}</div><div><i>Received</i>+${aed(b.in)}</div><div><i>Spent (cash)</i>−${aed(b.out)}</div></div></div>
+    ${xSeesAll() && (d.boxes || []).length ? `<div class="x-chips" style="margin:8px 0 6px;flex-wrap:nowrap;overflow-x:auto">${d.boxes.map(n => `<button type="button" class="${n === box ? 'on' : ''}" data-xboxv="${esc(n)}" style="white-space:nowrap">${esc(n)} · ${aed((d.balances[n] || { bal: 0 }).bal)}</button>`).join('')}${xTplMgr() ? '<button type="button" data-xboxadd style="white-space:nowrap">+ Add cash box</button>' : ''}</div>` : ''}
     ${b.bal < 0 ? `<div class="x-warn">This cash box is negative by AED ${aed(-b.bal)}. Record the cash received, or ask the MD for cash.</div>` : ''}
     ${d.txns.filter(t => t.type === 'TRANSFER' && t.status === 'Waiting confirmation' && t.toBox === box).map(t => `
       <div class="x-hand"><div><b>${esc(t.box)} sent you AED ${aed(t.amount)}</b><small>${esc(t.voucher)} · ${dmy(t.date)}${t.remarks ? ' · ' + esc(t.remarks) : ''}</small></div>
@@ -2618,7 +2619,7 @@ function xHome(){
           xCanAdd() && box ? tile('data-xnew="TRANSFER"', '--i-arrow', 'Give cash', 'Hand cash to a colleague') : '',
           box ? tile('data-x="count"', '--i-check', 'Count cash', cnt ? 'Last ' + dmy(cnt.date) + (cnt.diff ? ' · diff ' + aed(cnt.diff) : ' · OK') : 'Not counted yet') : '',
           tile('data-x="reimb"', '--i-wallet', 'Paid from own pocket', rb.length ? rb.length + ' to pay back · AED ' + aed(rb.reduce((s, t) => s + t.amount, 0)) : 'Nothing to pay back'),
-          tile('data-x="adv"', '--i-users', 'Staff advances', adv.length ? adv.length + ' owe AED ' + aed(adv.reduce((s, p) => s + p.due, 0)) : 'Nothing outstanding')])
+          tile('data-x="adv"', '--i-users', 'Staff accounts', adv.length ? adv.length + ' owe AED ' + aed(adv.reduce((s, p) => s + p.due, 0)) : 'Nothing outstanding')])
         + (xSeesAll() ? sec('Reports', [
           tile('data-x="sum"', '--i-file', 'Daily summary', 'Today at a glance · WhatsApp'),
           tile('data-x="pnl"', '--i-grid', 'Site P&L', 'Income − costs = profit, per site'),
@@ -2658,9 +2659,58 @@ function xCount(){
   X.countBox = box;
 }
 /* ---------- staff advances ledger ---------- */
+/* staff account: monthly salary due (from the month set) − salary paid − salary deductions = salary pending; advances given − recovered = advance balance */
+const xNextMon = m => { const [y, mo] = m.split('-').map(Number); return mo === 12 ? (y + 1) + '-01' : y + '-' + String(mo + 1).padStart(2, '0'); };
+function xStaffLedger(name){
+  const k = xKey(name), info = (X.d.staffInfo || []).find(s => xKey(s.name) === k) || {}, sal = +info.salary || 0, t0 = today().slice(0, 7), M = {};
+  X.d.txns.forEach(t => { if (/Cancelled|Rejected/.test(t.status) || xKey(t.staff) !== k) return;
+    const m = M[String(t.date).slice(0, 7)] || (M[String(t.date).slice(0, 7)] = { paid: 0, adv: 0, ded: 0, cash: 0 });
+    if (t.type === 'EXPENSE' && /advance/i.test(t.cat || '')) m.adv += t.amount;
+    else if (t.type === 'EXPENSE') m.paid += t.amount;                                  // salary / wages paid to this person
+    else if (t.type === 'RECOVERY') { if (/deduct/i.test(t.method || '')) m.ded += t.amount; else m.cash += t.amount; } });
+  const months = []; let m = info.from || Object.keys(M).sort()[0] || t0;
+  while (m <= t0 && months.length < 72) { months.push(m); m = xNextMon(m); }
+  Object.keys(M).forEach(x => { if (months.indexOf(x) < 0) months.push(x); }); months.sort();
+  const rows = months.map(x => { const v = M[x] || { paid: 0, adv: 0, ded: 0, cash: 0 }; return { m: x, due: sal && info.from && x >= info.from ? sal : 0, paid: xr2(v.paid), ded: xr2(v.ded), adv: xr2(v.adv), cash: xr2(v.cash) }; });
+  const S = k2 => rows.reduce((s, r) => s + r[k2], 0);
+  const duePast = rows.filter(r => r.m < t0).reduce((s, r) => s + r.due, 0);
+  return { name, sal, from: info.from || '', rows: rows.reverse(), pending: sal ? xr2(duePast - S('paid') - S('ded')) : null, advBal: xr2(S('adv') - S('ded') - S('cash')), paidAll: xr2(S('paid')) };
+}
+const xStaffNames = () => { const n = {}; (X.d.staff || []).forEach(s => { if (s) n[xKey(s)] = s; }); X.d.txns.forEach(t => { if (t.staff && !n[xKey(t.staff)]) n[xKey(t.staff)] = t.staff; }); return Object.values(n).sort((a, b) => a.localeCompare(b)); };
+const xMonName = m => new Date(m + '-15T12:00').toLocaleDateString('en-GB', { month: 'short', year: 'numeric' });
 function xAdv(){
-  const list = xAdvances(), sel = X.advSel ? list.find(p => xKey(p.name) === X.advSel) : null;
+  const list = xAdvances(), sel = X.advSel ? list.find(p => xKey(p.name) === X.advSel) || { name: (xStaffNames().find(n => xKey(n) === X.advSel) || X.advSel), given: 0, back: 0, due: 0, lines: [] } : null;
   const due = list.filter(p => p.due > 0);
+  if (sel) { const L = xStaffLedger(sel.name), mgr = xTplMgr();
+    const salCard = `<div class="x-bal${L.pending > 0 ? ' neg' : ''}"><small>STAFF ACCOUNT · ${esc(sel.name.toUpperCase())}</small><b><span>AED</span>${L.pending == null ? '–' : aed(L.pending)}</b>
+        <div class="x-row"><div><i>Salary pending</i>${L.pending == null ? 'set salary' : aed(L.pending)}</div><div><i>Advance balance</i>${aed(L.advBal)}</div><div><i>Monthly salary</i>${L.sal ? aed(L.sal) : '–'}</div></div></div>
+      ${mgr ? `<div class="card" style="margin-bottom:10px"><div class="body"><div class="x-two"><div><label for="xst-sal">Monthly salary (AED)</label><input id="xst-sal" inputmode="decimal" value="${L.sal || ''}" placeholder="e.g. 1800"></div>
+        <div><label for="xst-from">Salary counted from (month)</label><input id="xst-from" type="month" value="${esc(L.from)}"></div></div>
+        <button class="btn sec" data-xstsave="${esc(sel.name)}" style="width:100%;margin-top:8px">Save salary</button>
+        <p class="hint" style="margin:6px 0 0">Pending = salary for every month up to last month − salary paid − salary deductions. This month's salary is added at the month end.</p></div></div>` : ''}
+      ${L.rows.length ? `<div class="x-sec">Month by month</div><div class="card"><div class="body" style="padding:6px 12px">${L.rows.slice(0, 18).map(r => `<div class="x-vrow" style="font-size:13px"><span><b>${xMonName(r.m)}</b><br><small class="hint">${r.due ? 'Salary ' + aed(r.due) : 'No salary set'}${r.adv ? ' · advance ' + aed(r.adv) : ''}</small></span><span style="text-align:right">Paid ${aed(r.paid)}${r.ded ? '<br><small class="hint">deducted ' + aed(r.ded) + '</small>' : ''}${r.cash ? '<br><small class="hint">returned ' + aed(r.cash) + '</small>' : ''}</span></div>`).join('')}</div></div>` : ''}`;
+    let run = 0;
+    const lines = sel.lines.slice().sort((a, b) => a.date.localeCompare(b.date)).map(t => { const g = t.type === 'EXPENSE'; run = xr2(run + (g ? t.amount : -t.amount));
+      return `<button class="x-it" data-xopen="${esc(t.id)}"><span class="ic ${g ? '' : 'in'}">${g ? 'AD' : 'AR'}</span>
+        <span class="t"><b>${g ? 'Advance given' : 'Recovered – ' + esc(t.method)}</b><small>${esc(t.voucher)} · ${dmy(t.date)}${t.item && g ? ' · ' + esc(t.item) : ''}</small></span>
+        <span class="a ${g ? 'out' : 'in'}">${g ? '' : '−'}${aed(t.amount)}<br><small style="color:var(--muted);font-weight:500">bal ${aed(run)}</small></span></button>`; }).join('');
+    xMain().innerHTML = salCard + `
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">${xCanAdd() ? `<button class="btn" style="flex:1" data-xstpay="${esc(sel.name)}">Pay salary</button><button class="btn sec" style="flex:1" data-xstadv="${esc(sel.name)}">Give advance</button>` : ''}
+        ${xCanAdd() && L.advBal > 0 ? `<button class="btn ok" style="flex:1" data-xrecover="${esc(sel.name)}">Record recovery</button>` : ''}</div>
+      ${lines ? `<div class="x-sec">Advances</div><div class="x-list">${lines}</div>` : ''}
+      <div class="x-save"><div><button class="btn sec" data-xadvback>Back</button></div></div>`;
+    return;
+  }
+  { const all = xStaffNames().map(n => Object.assign({ n }, xStaffLedger(n)));
+    const totP = xr2(all.reduce((s, p) => s + Math.max(0, p.pending || 0), 0)), totA = xr2(all.reduce((s, p) => s + Math.max(0, p.advBal), 0));
+    xMain().innerHTML = `<div class="x-tot"><span>Salary pending AED ${aed(totP)}</span><span style="color:var(--danger)">Advances AED ${aed(totA)}</span></div>
+      <div class="x-list">${all.map(p => `<button class="x-it" data-xadv="${esc(xKey(p.n))}"><span class="ic ${(p.pending || 0) > 0 || p.advBal > 0 ? '' : 'in'}">${esc(p.n.slice(0, 2).toUpperCase())}</span>
+        <span class="t"><b>${esc(p.n)}</b><small>${p.sal ? 'Salary ' + aed(p.sal) + '/month' : 'Salary not set'}${p.advBal ? ' · advance ' + aed(p.advBal) : ''}</small></span>
+        <span class="a ${(p.pending || 0) > 0 ? 'out' : 'in'}">${p.pending == null ? '–' : p.pending > 0 ? aed(p.pending) : 'Clear'}</span></button>`).join('') || '<div class="empty">No staff yet. Add names in the Staff tab of the expense sheet, or pay a salary / advance with a staff name.</div>'}</div>
+      <p class="hint" style="margin-top:12px">Right = salary pending. Tap a name for month by month, advances and to set the monthly salary.</p>
+      <div class="x-save"><div><button class="btn sec" data-xback="home">Back</button>${xCanAdd() ? '<button class="btn sec" data-xnew="RECOVERY">Record recovery</button>' : ''}<button class="btn" data-xadvprint>Print advances</button></div></div>`;
+    return;
+  }
   if (sel) {
     let run = 0;
     const lines = sel.lines.slice().sort((a, b) => a.date.localeCompare(b.date)).map(t => { const g = t.type === 'EXPENSE'; run = xr2(run + (g ? t.amount : -t.amount));
@@ -6473,6 +6523,14 @@ $('exp').addEventListener('click', async e => {
   if (D.xstmtprint) return xStmtPrint(D.xstmtprint);
   /* projects */
   if (D.xptab) { X.projTab = D.xptab; return xSitePage(X.siteCode); }
+  if (D.xboxv) { X.boxView = D.xboxv; return xHome(); }
+  if (D.xstsave) { try { X.d = await server('expSaveStaff', { name: D.xstsave, salary: ($('xst-sal') || {}).value || '', from: ($('xst-from') || {}).value || '' }, X.pin); keep('exp.cache', X.d); toast('Salary saved'); xAdv(); } catch (er) { toast(errText(er)); } return; }
+  if (D.xstpay || D.xstadv) { const adv = !!D.xstadv, nm = D.xstpay || D.xstadv, c = (X.d.cats || []).find(x => (adv ? /advance/i : /salar/i).test(x.name));
+    X.preRec = { staff: nm, cat: c ? c.name : '', item: adv ? 'Advance – ' + nm : 'Salary ' + new Date().toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }) + ' – ' + nm }; return xNew('EXPENSE'); }
+  if ('xboxadd' in D) { const name = prompt('Cash box name – the person who holds the cash (e.g. Ajmal)', ''); if (!name || !name.trim()) return;
+    const op = prompt('Opening balance today (AED) – cash they hold now', '0'); if (op === null) return;
+    try { X.d = await server('expSaveBox', { name: name.trim(), opening: op, date: today() }, X.pin); keep('exp.cache', X.d); X.boxView = name.trim(); xHome();
+      toast('Cash box ' + name.trim() + ' added. Give ' + name.trim() + ' a PIN in the Users tab with this cash box.'); } catch (er) { toast(errText(er)); } return; }
   if (D.xcl) { const code = X.siteCode, act = D.xcl;
     if (act === 'new' && !confirm('Make a new link? The old link stops working – send the new link to the client.')) return;
     if (act === 'off' && !confirm('Turn off the link? The client cannot open it until you turn it on again.')) return;
@@ -7265,7 +7323,7 @@ window.XPUSH_LOG=[];window.xPushLog=function(m){try{XPUSH_LOG.push(new Date().to
 OneSignalDeferred.push(async function(OneSignal){try{await OneSignal.init({appId:'4f20169d-1365-467f-9a03-de44ccb38633',serviceWorkerPath:'OneSignalSDKWorker.js',serviceWorkerParam:{scope:'/'},notifyButton:{enable:false},promptOptions:{autoPrompt:false}});window.XPUSH=OneSignal;xPushLog('ready');
 try{OneSignal.User.PushSubscription.addEventListener('change',function(e){var c=e&&e.current||{};xPushLog('sub change: optedIn='+c.optedIn+' token='+(c.token?'yes':'no')+' id='+(c.id?String(c.id).slice(0,8):'-'));});}catch(e){}
 try{OneSignal.Notifications.addEventListener('permissionChange',function(p){xPushLog('permission: '+p);});}catch(e){}
-if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612031441';
+if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612031452';
 (function(){var hadSW='serviceWorker' in navigator&&navigator.serviceWorker.controller,re=false;
 if('serviceWorker' in navigator){navigator.serviceWorker.register('OneSignalSDKWorker.js');
  navigator.serviceWorker.addEventListener('controllerchange',function(){if(hadSW&&!re){re=true;location.reload();}});}
