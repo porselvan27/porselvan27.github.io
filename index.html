@@ -738,7 +738,7 @@ button:active{transform:scale(.97)}
 .crew-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px}.crew-all{min-height:42px;padding:8px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--navy);font-weight:700;cursor:pointer}
 .ma sup.ot,.ma-leg sup.ot{font-size:9px;color:#b45309;font-weight:800;margin-left:1px;vertical-align:super}
 .crew-pill{background:var(--band);color:var(--navy);border-radius:20px;padding:7px 12px;font-size:13px;font-weight:600}
-.st-tg{width:100%;min-height:42px;border-radius:12px;font-weight:700;cursor:pointer;border:1.5px solid}.st-tg.pr{background:#e6f4ea;border-color:#34a853;color:#137333}.st-tg.ab{background:#fdecea;border-color:#d93025;color:#a93226}.st-tg.ho{background:#e8f0fe;border-color:#1a73e8;color:#1a5fb4}.hol-sw{width:100%;margin-top:12px;min-height:46px;border-radius:12px;border:1.5px dashed #1a73e8;background:transparent;color:#1a5fb4;font-weight:700;cursor:pointer}.hol-sw.on{border-style:solid;background:#e8f0fe}.hol-note{display:none}.dsr-warn:empty{display:none}.dsr-warn{margin:8px 0;padding:8px 12px;border-radius:12px;font-size:13px;line-height:1.5}.dsr-warn.bad{background:#fdecea;color:#a93226}.dsr-warn.ot{background:#fef7e0;color:#8a5a00}.closing.neg{color:#d93025!important;font-weight:800}.fresh{margin-top:12px;padding:10px 12px;border-radius:12px;background:#e8f0fe;color:#1a5fb4;font-size:13px}.fresh .crew-all{margin-top:8px}body.dsr-hol .hol-note{display:block}body.dsr-hol #c-sub,body.dsr-hol #c-work{display:none}.crew-all[data-hol].on{background:#e8f0fe;border-color:#1a73e8;color:#1a5fb4}td.hol{background:#e8f0fe;color:#1a5fb4;font-weight:700}
+.st-tg{width:100%;min-height:42px;border-radius:12px;font-weight:700;cursor:pointer;border:1.5px solid}.st-tg.pr{background:#e6f4ea;border-color:#34a853;color:#137333}.st-tg.ab{background:#fdecea;border-color:#d93025;color:#a93226}.st-tg.ho{background:#e8f0fe;border-color:#1a73e8;color:#1a5fb4}.hol-sw{width:100%;margin-top:12px;min-height:46px;border-radius:12px;border:1.5px dashed #1a73e8;background:transparent;color:#1a5fb4;font-weight:700;cursor:pointer}.hol-sw.on{border-style:solid;background:#e8f0fe}.hol-note{display:none}.miss{margin:0 0 12px;padding:10px 12px;border-radius:12px;background:#fef7e0;color:#8a5a00;font-size:13px}.miss .btn{margin:6px 6px 0 0;padding:6px 12px;font-size:13px}.dsr-warn:empty{display:none}.dsr-warn{margin:8px 0;padding:8px 12px;border-radius:12px;font-size:13px;line-height:1.5}.dsr-warn.bad{background:#fdecea;color:#a93226}.dsr-warn.ot{background:#fef7e0;color:#8a5a00}.closing.neg{color:#d93025!important;font-weight:800}.fresh{margin-top:12px;padding:10px 12px;border-radius:12px;background:#e8f0fe;color:#1a5fb4;font-size:13px}.fresh .crew-all{margin-top:8px}body.dsr-hol .hol-note{display:block}body.dsr-hol #c-sub,body.dsr-hol #c-work{display:none}.crew-all[data-hol].on{background:#e8f0fe;border-color:#1a73e8;color:#1a5fb4}td.hol{background:#e8f0fe;color:#1a5fb4;font-weight:700}
 .ot-box{display:flex;gap:6px;align-items:center}.ot-box input{width:64px;min-width:0;text-align:center}.ot-c{min-height:40px;min-width:42px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--navy);font-weight:700;cursor:pointer}.ot-c.on{background:var(--blue);border-color:var(--blue);color:#fff}
 </style>
 </head>
@@ -800,6 +800,7 @@ button:active{transform:scale(.97)}
 <main class="wrap">
 <div class="loading" id="loading">Loading reports…</div>
 <section id="tab-form" hidden>
+  <div id="miss-form"></div>
   <div class="card" id="c-day"><h2>1 · DAY &amp; SITE</h2><div class="body grid">
     <div><label for="f-date">Date</label><input type="date" id="f-date"></div>
     <div><label for="f-site">Site</label><input id="f-site" list="site-list" autocapitalize="characters" placeholder="e.g. AT018"><datalist id="site-list"></datalist>
@@ -857,6 +858,7 @@ button:active{transform:scale(.97)}
 <section id="tab-saved" hidden>
   <div class="card"><h2>PAST REPORTS <span class="tot" id="t-saved"></span></h2>
     <div class="body" style="padding-block:8px"><input id="search" placeholder="Search by date, site or work…" aria-label="Search reports"></div>
+    <div id="miss-saved" style="padding:0 12px"></div>
     <div class="list" id="list"></div>
   </div>
 </section>
@@ -1719,6 +1721,10 @@ document.addEventListener('click', async e => {
     if (!await ask('Remove this delivery note photo? The items already filled in stay.', 'Remove')) return;
     const [sec, i] = d.deld.split(':'); cur[docKey(sec)].splice(+i, 1); renderDocs(sec); dirty = true;
   }
+  if (d.msite){
+    if (dirty && !await ask('The current report has unsaved changes. Discard them and start the report for ' + d.msite + '?', 'Discard & start')) return;
+    openSite(d.msite); dsrMissBox(); return;
+  }
   if (d.tab) showTab(d.tab);
   if (d.open){
     const r = reports.find(x => x.id==d.open); if (!r) { toast('That report is no longer there – refreshing the list'); renderList(); return; }
@@ -1741,11 +1747,25 @@ function showTab(tab){
   $('bar').hidden = tab!=='form'; $('dsr-steps').hidden = tab!=='form';
   if (tab==='form' && cur) { dsrSiteList(); dsrSteps(); dsrRecBills(); }
   if (tab==='saved') renderList();
+  if (tab==='form'||tab==='saved') dsrMissBox();
   if (tab==='reg') renderReg();
   if (tab==='settings'){ $('s-pin').value=pin; $('s-site').value=settings.site; $('s-eng').value=settings.eng; $('s-in').value=settings.tin; $('s-out').value=settings.tout; $('s-mats').value=settings.mats.map(m => { const u = unitOf(m); return u ? m + ' | ' + u : m; }).join('\n'); }
   scrollTo(0,0);
 }
 
+/* sites still without today's report: worked in the last 7 days; on Friday only sites that worked a Friday in the last 2 weeks (same rule as the 6 pm alert) */
+function dsrMissing(){
+  const t = today(), dd = n => new Date(Date.parse(t + 'T12:00:00Z') - n * 864e5).toISOString().slice(0, 10), fri = new Date(t + 'T12:00:00Z').getUTCDay() === 5;
+  const wk = dd(7), f14 = dd(14), S = {};
+  reports.forEach(r => { const s = normSite(r.site), d = String(r.date || ''); if (!s) return; const z = S[s] || (S[s] = { today: false, recent: false, fri: false });
+    if (d === t) z.today = true; else if (d >= wk && d < t) z.recent = true; if (d >= f14 && d < t && new Date(d + 'T12:00:00Z').getUTCDay() === 5) z.fri = true; });
+  return Object.keys(S).filter(s => !S[s].today && S[s].recent && (!fri || S[s].fri)).sort();
+}
+function dsrMissBox(){
+  const m = new Date().getHours() >= 14 ? dsrMissing() : [];
+  const h = m.length ? `<div class="miss">⏰ <b>No report yet today</b> for ${m.length} site${m.length > 1 ? 's' : ''}:<br>${m.map(s => `<button type="button" class="btn sec" data-msite="${esc(s)}">${esc(s)} – start report</button>`).join('')}</div>` : '';
+  ['miss-form', 'miss-saved'].forEach(id => { const e = $(id); if (e) e.innerHTML = id === 'miss-form' && cur && m.indexOf(normSite(cur.site)) >= 0 && m.length === 1 ? '' : h; });
+}
 /* ---------- saved list ---------- */
 function renderList(){
   const q = $('search').value.toLowerCase();
@@ -2526,6 +2546,7 @@ const XNT = [['appr', 'Entries waiting for my approval', 'MD / admin'], ['rej', 
   ['mr', 'Material requests (new ones to approve, mine approved / rejected)', ''],
   ['chq', 'Cheques due – 3 days and 1 day before, on the day, and while not cleared', 'all'],
   ['docs', 'Documents about to expire – licence, insurance, visa, Mulkiya, permits…', 'all'],
+  ['dsr', 'Site report missing – 6 pm reminder when a working site has no report today', ''],
   ['summary', 'Morning summary at 7 am – only on days with something to do', '']];
 function xAcct(){
   X.view = 'acct'; const u = X.d.user, cur = X.d.notify || { email: '', alerts: {} };
@@ -7615,7 +7636,7 @@ window.XPUSH_LOG=[];window.xPushLog=function(m){try{XPUSH_LOG.push(new Date().to
 OneSignalDeferred.push(async function(OneSignal){try{await OneSignal.init({appId:'4f20169d-1365-467f-9a03-de44ccb38633',serviceWorkerPath:'OneSignalSDKWorker.js',serviceWorkerParam:{scope:'/'},notifyButton:{enable:false},promptOptions:{autoPrompt:false}});window.XPUSH=OneSignal;xPushLog('ready');
 try{OneSignal.User.PushSubscription.addEventListener('change',function(e){var c=e&&e.current||{};xPushLog('sub change: optedIn='+c.optedIn+' token='+(c.token?'yes':'no')+' id='+(c.id?String(c.id).slice(0,8):'-'));});}catch(e){}
 try{OneSignal.Notifications.addEventListener('permissionChange',function(p){xPushLog('permission: '+p);});}catch(e){}
-if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612041450';
+if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612041455';
 (function(){var hadSW='serviceWorker' in navigator&&navigator.serviceWorker.controller,re=false;
 if('serviceWorker' in navigator){navigator.serviceWorker.register('OneSignalSDKWorker.js');
  navigator.serviceWorker.addEventListener('controllerchange',function(){if(hadSW&&!re){re=true;location.reload();}});}
