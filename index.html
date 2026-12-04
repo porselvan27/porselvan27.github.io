@@ -736,6 +736,7 @@ html[dir=rtl] #sheet,html[dir=rtl] .doc-page,html[dir=rtl] .x-gantt,html[dir=rtl
 button:active{transform:scale(.97)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 .crew-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px}.crew-all{min-height:42px;padding:8px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--navy);font-weight:700;cursor:pointer}
+.ma sup.ot,.ma-leg sup.ot{font-size:9px;color:#b45309;font-weight:800;margin-left:1px;vertical-align:super}
 .crew-pill{background:var(--band);color:var(--navy);border-radius:20px;padding:7px 12px;font-size:13px;font-weight:600}
 .st-tg{width:100%;min-height:42px;border-radius:12px;font-weight:700;cursor:pointer;border:1.5px solid}.st-tg.pr{background:#e6f4ea;border-color:#34a853;color:#137333}.st-tg.ab{background:#fdecea;border-color:#d93025;color:#a93226}
 .ot-box{display:flex;gap:6px;align-items:center}.ot-box input{width:64px;min-width:0;text-align:center}.ot-c{min-height:40px;min-width:42px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--navy);font-weight:700;cursor:pointer}.ot-c.on{background:var(--blue);border-color:var(--blue);color:#fff}
@@ -1668,6 +1669,10 @@ document.addEventListener('click', async e => {
   if ('sitepage' in d){ X.siteCode = normSite(cur.site); X.view = 'site'; X.goAfter = 'site'; openExp(); return; }
   if (d.add){ cur[d.add].push(blankRow(d.add)); renderSec(d.add); dirty = true; dsrRefresh();
     const rows = $(d.add).querySelectorAll('.row'); rows[rows.length-1].querySelector('input,textarea').focus(); }
+  if ('wnames' in d) { wNamesView(); return; }
+  if ('wback' in d) { renderReg(); return; }
+  if (d.wren) { const nn = prompt('New name for ' + d.wren + '\n(type an existing name to join the two names into one)', d.wren); if (!nn || !nn.trim() || nn.trim() === d.wren) return; await wNamesDo('renameWorker', d.wren, nn); return; }
+  if (d.wdel) { if (!await ask('Delete ' + d.wdel + ' from every saved report? Their attendance and overtime in those reports is removed. This cannot be undone.', 'Delete')) return; await wNamesDo('deleteWorker', d.wdel); return; }
   if (d.cst != null || d.cot || 'allp' in d) {
     if (d.cst != null) { const x = cur.co[+d.cst]; x.status = x.status === 'Absent' ? 'Present' : 'Absent'; if (x.status === 'Absent') x.ot = ''; coCount(x); }
     else if (d.cot) { const [i, h] = d.cot.split(':'); const x = cur.co[+i]; x.ot = +x.ot === +h ? '' : h; }
@@ -1804,11 +1809,12 @@ function monthData(){
     const st = sites[s] || (sites[s] = { reports: 0, workers: new Set(), p: 0, a: 0, sub: 0 }); st.reports++;
     (r.co || []).forEach(x => { if (x.v !== 2 || !T(x.name)) return;
       const k = T(x.name).toUpperCase(), ab = T(x.status) === 'Absent';
-      const w = W[k] || (W[k] = { name: T(x.name), trade: '', cells: Array(nd).fill(null) });
+      const w = W[k] || (W[k] = { name: T(x.name), trade: '', cells: Array(nd).fill(null), otH: 0 }), oh = ab ? 0 : num(x.ot);
       if (T(x.trade)) w.trade = T(x.trade);
       const c = w.cells[di];
-      if (!c || (c.ab && !ab)) w.cells[di] = { s, ab };
-      else if (!ab && !c.ab && c.s !== s) c.also = s;
+      if (!c || (c.ab && !ab)) w.cells[di] = { s, ab, ot: oh };
+      else if (!ab && !c.ab) { if (c.s !== s) c.also = s; c.ot = (c.ot || 0) + oh; }
+      w.otH += oh;
       if (ab) st.a++; else { st.p++; st.workers.add(k); } });
     (r.sub || []).forEach(x => { const n = num(x.skilled) + num(x.unskilled); if (!n) return;
       const nm = T(x.name) || 'Sub-contractor', k = nm.toUpperCase() + '|' + s;
@@ -1829,6 +1835,29 @@ function monthData(){
     start: `01.${p2(m)}.${y}`, end: `${p2(nd)}.${p2(m)}.${y}` };
 }
 const sumOf = a => a.reduce((t, n) => t + n, 0);
+/* every worker name in the saved site reports, to rename / merge / delete wrong or doubled names */
+function wNamesView(){
+  const N = {};
+  reports.forEach(r => (r.co || []).forEach(x => { const nm = T(x.name); if (x.v !== 2 || !nm) return; const k = nm.toUpperCase();
+    const w = N[k] || (N[k] = { name: nm, days: 0, last: '', trades: new Set(), sites: new Set() }); w.days++; if (r.date > w.last) w.last = r.date; if (T(x.trade)) w.trades.add(T(x.trade)); w.sites.add(T(r.site)); }));
+  const list = Object.values(N).sort((a, b) => a.name.localeCompare(b.name)), first = s => s.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+  $('r-title').textContent = 'Worker names – ' + list.length; $('t-reg').textContent = list.length + ' names';
+  $('r-kpi').innerHTML = '<button type="button" class="crew-all" data-wback>‹ Back to attendance</button>';
+  $('r-table').innerHTML = `<div class="card" style="margin:0"><div class="body">
+    <p class="hint" style="margin-top:0">All worker names in the saved site reports. <b>Rename</b> fixes a spelling everywhere – type an existing name to join two names into one. <b>Delete</b> removes a wrongly entered name from every report. Names starting the same are marked so doubles are easy to spot.</p>
+    ${list.map((w, i) => { const dup = (list[i - 1] && first(list[i - 1].name) === first(w.name)) || (list[i + 1] && first(list[i + 1].name) === first(w.name));
+      return `<div style="display:flex;gap:8px;align-items:center;padding:9px 0;border-top:1px solid var(--line)"><div style="flex:1;min-width:0"><b>${esc(w.name)}</b>${dup ? ' <span class="bdg no">check double</span>' : ''}<br><small class="hint">${w.days} day${w.days > 1 ? 's' : ''} · ${esc([...w.trades].join(', ') || 'no trade')} · ${esc([...w.sites].join(', '))} · last ${esc(w.last)}</small></div>
+        <button type="button" class="crew-all" data-wren="${esc(w.name)}">Rename</button><button type="button" class="crew-all" data-wdel="${esc(w.name)}" style="color:var(--danger)">Delete</button></div>`; }).join('') || '<p class="hint">No worker names yet.</p>'}
+  </div></div>`;
+}
+async function wNamesDo(fn, a, b){
+  try { const res = await server(fn, a, b, dsrPin()); reports = fixSites(res.reports || []);
+    try { const c = load('dsr.cache', null); if (c) { c.reports = reports; keep('dsr.cache', c); } } catch (e) {}
+    const k = String(a).trim().toUpperCase();
+    if (cur && cur.co) { if (fn === 'deleteWorker') cur.co = cur.co.filter(x => !(x.v === 2 && T(x.name).toUpperCase() === k)); else cur.co.forEach(x => { if (x.v === 2 && T(x.name).toUpperCase() === k) x.name = b.trim(); }); renderSec('co'); totals(); }
+    toast((fn === 'deleteWorker' ? 'Deleted from ' : 'Renamed in ') + res.changed + ' report' + (res.changed === 1 ? '' : 's')); wNamesView(); }
+  catch (er) { toast(errText(er)); }
+}
 function monthHTML(d){
   const q = $('r-q').value.toLowerCase();
   const ws = d.workers.filter(w => !q || (w.name + ' ' + w.trade + ' ' + w.sites).toLowerCase().includes(q));
@@ -1837,8 +1866,8 @@ function monthHTML(d){
   const subDay = d.days.map((_, i) => sumOf(subs.map(x => x.cells[i])));
   const blank = i => `<td${d.days[i].off ? ' class="off"' : ''}></td>`;
   const wcells = w => w.cells.map((c, i) => !c ? blank(i) : c.ab ? `<td class="ab" title="Absent – ${esc(c.s)}">A</td>`
-    : `<td class="pr" title="Present at ${esc(c.s)}${c.also ? ' and ' + esc(c.also) : ''}">${esc(SC(c.s))}${c.also ? '+' : ''}</td>`).join('');
-  const cols = d.nd + 6, tot = d.summary.reduce((t, r) => t.map((v, i) => i ? v + r[i] : v), ['Total', 0, 0, 0, 0, 0, 0]);
+    : `<td class="pr" title="Present at ${esc(c.s)}${c.also ? ' and ' + esc(c.also) : ''}${c.ot ? ' · OT ' + c.ot + ' h' : ''}">${esc(SC(c.s))}${c.also ? '+' : ''}${c.ot ? '<sup class="ot">' + c.ot + '</sup>' : ''}</td>`).join('');
+  const cols = d.nd + 7, tot = d.summary.reduce((t, r) => t.map((v, i) => i ? v + r[i] : v), ['Total', 0, 0, 0, 0, 0, 0]);
   tot[2] = new Set(d.workers.filter(w => w.p).map(w => w.name.toUpperCase())).size;
   return `<div class="ma">
   <div class="ma-head"><img src="${LOGO}" alt=""><div><h1>MONTHLY LABOUR ATTENDANCE</h1><small>AL TARWI BUILDING CONTRACTING</small></div></div>
@@ -1847,17 +1876,17 @@ function monthHTML(d){
   <div class="ma-leg"><span><i style="background:#d5f0e1">Present</i><i style="background:#c2e8d3;color:#17734a">014</i></span>
     <span><i style="background:#f8d0cb">Absent</i><i style="background:#f3b9b1;color:#b8321f">A</i></span>
     <span><i style="background:#dfe9fb">Sub-contractor</i><i style="background:#cbdcf7;color:#1D7FD1">men</i></span>
-    <span><i style="background:#e6e9ef">Friday</i><i style="background:#d6dae2"></i></span><span><i>Blank</i><i style="font-weight:400">no report</i></span></div>
-  <p class="ma-note">The number in a green cell is the site where the worker worked that day (014 = AT014). "+" means two sites on the same day.</p>
+    <span><i style="background:#d5f0e1">Overtime</i><i style="background:#c2e8d3;color:#17734a">014<sup class="ot">2</sup></i></span><span><i style="background:#e6e9ef">Friday</i><i style="background:#d6dae2"></i></span><span><i>Blank</i><i style="font-weight:400">no report</i></span></div>
+  <p class="ma-note">The number in a green cell is the site where the worker worked that day (014 = AT014). "+" means two sites on the same day. A small number on top is overtime hours.</p>
   <div class="ma-wrap"><table><thead><tr><th rowspan="2">No</th><th rowspan="2" class="nm">Name of worker</th><th rowspan="2">Trade</th>
-    ${d.days.map(x => `<th${x.off ? ' class="off"' : ''}>${p2(x.n)}</th>`).join('')}<th rowspan="2">Present<br>days</th><th rowspan="2">Absent<br>days</th><th rowspan="2">Sites worked (days)</th></tr>
+    ${d.days.map(x => `<th${x.off ? ' class="off"' : ''}>${p2(x.n)}</th>`).join('')}<th rowspan="2">Present<br>days</th><th rowspan="2">Absent<br>days</th><th rowspan="2">OT<br>hours</th><th rowspan="2">Sites worked (days)</th></tr>
     <tr>${d.days.map(x => `<th${x.off ? ' class="off"' : ''}>${x.wd}</th>`).join('')}</tr></thead><tbody>
-  ${ws.length ? ws.map((w, i) => `<tr><td>${i + 1}</td><td class="nm">${esc(w.name)}</td><td class="tr">${esc(w.trade)}</td>${wcells(w)}<td class="tp">${w.p}</td><td class="ta">${w.a}</td><td class="st">${esc(w.sites)}</td></tr>`).join('')
+  ${ws.length ? ws.map((w, i) => `<tr><td>${i + 1}</td><td class="nm">${esc(w.name)}</td><td class="tr">${esc(w.trade)}</td>${wcells(w)}<td class="tp">${w.p}</td><td class="ta">${w.a}</td><td class="tp">${w.otH ? +w.otH.toFixed(1) : ''}</td><td class="st">${esc(w.sites)}</td></tr>`).join('')
     : `<tr><td colspan="${cols}" class="none">No company workers in the reports for this month${reg.site ? ' and site' : ''}.</td></tr>`}
-  <tr class="tot"><td></td><td class="nm">Company present each day</td><td></td>${perDay.map(n => `<td>${n || ''}</td>`).join('')}<td>${sumOf(ws.map(w => w.p))}</td><td>${sumOf(ws.map(w => w.a))}</td><td></td></tr>
+  <tr class="tot"><td></td><td class="nm">Company present each day</td><td></td>${perDay.map(n => `<td>${n || ''}</td>`).join('')}<td>${sumOf(ws.map(w => w.p))}</td><td>${sumOf(ws.map(w => w.a))}</td><td>${+sumOf(ws.map(w => w.otH)).toFixed(1) || ''}</td><td></td></tr>
   ${subs.length ? `<tr class="sec"><td colspan="${cols}">SUB-CONTRACTOR LABOUR (AL REDA AND OTHERS) – NUMBER OF MEN EACH DAY</td></tr>`
-    + subs.map((x, i) => `<tr><td>${i + 1}</td><td class="nm">${esc(x.name)}</td><td class="tr">${esc(x.site)}</td>${x.cells.map((n, j) => n ? `<td class="sb">${n}</td>` : blank(j)).join('')}<td class="tp" colspan="2">${x.total}</td><td class="st">man-days</td></tr>`).join('')
-    + `<tr class="tot"><td></td><td class="nm">Sub-contractor men each day</td><td></td>${subDay.map(n => `<td>${n || ''}</td>`).join('')}<td colspan="2">${sumOf(subDay)}</td><td></td></tr>` : ''}
+    + subs.map((x, i) => `<tr><td>${i + 1}</td><td class="nm">${esc(x.name)}</td><td class="tr">${esc(x.site)}</td>${x.cells.map((n, j) => n ? `<td class="sb">${n}</td>` : blank(j)).join('')}<td class="tp" colspan="3">${x.total}</td><td class="st">man-days</td></tr>`).join('')
+    + `<tr class="tot"><td></td><td class="nm">Sub-contractor men each day</td><td></td>${subDay.map(n => `<td>${n || ''}</td>`).join('')}<td colspan="3">${sumOf(subDay)}</td><td></td></tr>` : ''}
   </tbody></table></div>
   <h3>SITE-WISE SUMMARY – ${esc(d.label.toUpperCase())}</h3>
   <div class="ma-wrap"><table class="ma-sum"><thead><tr>${MSUM_H.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>
@@ -1874,20 +1903,20 @@ function monthSheet(d, X, col){
   R.push([[`Month: ${d.label}     Site: ${reg.site || 'All sites'}     ${d.start} to ${d.end}     Working days: ${d.work}     Reports: ${d.list.length}`, 2]]);
   R.push([['Green = present (the number is the site, 014 = AT014)  ·  Red A = absent  ·  Blue = sub-contractor men  ·  Grey = Friday  ·  Blank = no report', 2]]);
   R.push([]);
-  R.push([['No', 9], ['Name of worker', 9], ['Trade', 9], ...d.days.map(x => [x.n, x.off ? 12 : 9]), ['Present days', 9], ['Absent days', 9], ['Sites worked (days)', 9]]);
-  R.push([['', 9], ['', 9], ['', 9], ...d.days.map(x => [x.wd, x.off ? 12 : 9]), ['', 9], ['', 9], ['', 9]]);
+  R.push([['No', 9], ['Name of worker', 9], ['Trade', 9], ...d.days.map(x => [x.n, x.off ? 12 : 9]), ['Present days', 9], ['Absent days', 9], ['OT hours', 9], ['Sites worked (days)', 9]]);
+  R.push([['', 9], ['', 9], ['', 9], ...d.days.map(x => [x.wd, x.off ? 12 : 9]), ['', 9], ['', 9], ['', 9], ['', 9]]);
   d.workers.forEach((w, i) => R.push([[i + 1, 10], [w.name, 4], [w.trade, 4],
-    ...w.cells.map((c, j) => !c ? blank(j) : c.ab ? ['A', 7] : [SC(c.s) + (c.also ? '+' : ''), 6]), [w.p, 11], [w.a, 11], [w.sites, 4]]));
-  R.push([['', 11], ['Company present each day', 14], ['', 11], ...d.days.map((_, i) => [d.workers.filter(w => w.cells[i] && !w.cells[i].ab).length, 11]), [sp, 11], [sa, 11], ['', 11]]);
+    ...w.cells.map((c, j) => !c ? blank(j) : c.ab ? ['A', 7] : [SC(c.s) + (c.also ? '+' : '') + (c.ot ? ' OT' + c.ot : ''), 6]), [w.p, 11], [w.a, 11], [w.otH ? +w.otH.toFixed(1) : '', 11], [w.sites, 4]]));
+  R.push([['', 11], ['Company present each day', 14], ['', 11], ...d.days.map((_, i) => [d.workers.filter(w => w.cells[i] && !w.cells[i].ab).length, 11]), [sp, 11], [sa, 11], [+sumOf(d.workers.map(w => w.otH)).toFixed(1), 11], ['', 11]]);
   if (d.subs.length) {
     const sd = d.days.map((_, i) => sumOf(d.subs.map(x => x.cells[i])));
     R.push([]); R.push([['SUB-CONTRACTOR LABOUR (AL REDA AND OTHERS) - NUMBER OF MEN EACH DAY', 14]]);
-    d.subs.forEach((x, i) => R.push([[i + 1, 10], [x.name, 4], [x.site, 4], ...x.cells.map((n, j) => n ? [n, 13] : blank(j)), [x.total, 11], ['', 10], ['man-days', 4]]));
-    R.push([['', 11], ['Sub-contractor men each day', 14], ['', 11], ...sd.map(n => [n, 11]), [sumOf(sd), 11], ['', 11], ['', 11]]);
+    d.subs.forEach((x, i) => R.push([[i + 1, 10], [x.name, 4], [x.site, 4], ...x.cells.map((n, j) => n ? [n, 13] : blank(j)), [x.total, 11], ['', 10], ['', 10], ['man-days', 4]]));
+    R.push([['', 11], ['Sub-contractor men each day', 14], ['', 11], ...sd.map(n => [n, 11]), [sumOf(sd), 11], ['', 11], ['', 11], ['', 11]]);
   }
   R.push([]); R.push([]);
   R.push([['', 0], ['Prepared by (Site Engineer)', 2], ['', 0], ...d.days.map((_, j) => j === 10 ? ['Checked by (Project Manager)', 2] : j === 22 ? ['Approved by', 2] : null)]);
-  const w = [5, 26, 13, ...d.days.map(() => 5.3), 9, 9, 26];
+  const w = [5, 26, 13, ...d.days.map(() => 5.3), 9, 9, 9, 26];
   const cx = (c, ref) => !c ? '' : typeof c[0] === 'number' ? `<c r="${ref}" s="${c[1]}"><v>${c[0]}</v></c>`
     : c[0] === '' ? `<c r="${ref}" s="${c[1]}"/>` : `<c r="${ref}" t="inlineStr" s="${c[1]}"><is><t xml:space="preserve">${X(c[0])}</t></is></c>`;
   return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>'
@@ -1950,7 +1979,8 @@ function renderReg(){
   if (mon) {
     const sd = sumOf(md.subs.map(x => x.total));
     $('r-kpi').innerHTML = [[md.workers.length, 'company workers'], [sumOf(md.workers.map(w => w.p)), 'company man-days'],
-      [sumOf(md.workers.map(w => w.a)), 'absent days'], [sd, 'sub-contractor man-days']].map(([v, l]) => `<div class="kpi"><b>${v}</b><small>${l}</small></div>`).join('');
+      [sumOf(md.workers.map(w => w.a)), 'absent days'], [+sumOf(md.workers.map(w => w.otH)).toFixed(1), 'overtime hours'], [sd, 'sub-contractor man-days']].map(([v, l]) => `<div class="kpi"><b>${v}</b><small>${l}</small></div>`).join('')
+      + '<button type="button" class="crew-all" data-wnames style="align-self:center">Fix worker names</button>';
     $('r-title').textContent = 'Monthly Attendance – ' + md.label;
     $('t-reg').textContent = md.workers.length + ' workers';
     $('r-table').innerHTML = monthHTML(md);
@@ -2741,38 +2771,49 @@ function xAdv(){
   const list = xAdvances(), sel = X.advSel ? list.find(p => xKey(p.name) === X.advSel) || { name: (xStaffNames().find(n => xKey(n) === X.advSel) || X.advSel), given: 0, back: 0, due: 0, lines: [] } : null;
   const due = list.filter(p => p.due > 0);
   if (sel) { const L = xStaffLedger(sel.name), mgr = xTplMgr();
-    const salCard = `<div class="x-bal${L.pending > 0 ? ' neg' : ''}"><small>STAFF ACCOUNT · ${esc(sel.name.toUpperCase())}</small><b><span>AED</span>${L.pending == null ? '–' : aed(L.pending)}</b>
-        <div class="x-row"><div><i>Salary pending</i>${L.pending == null ? 'set salary' : aed(L.pending)}</div><div><i>Advance balance</i>${aed(L.advBal)}</div><div><i>Monthly salary</i>${L.sal ? aed(L.sal) : '–'}</div></div></div>
-      ${mgr ? `<div class="card" style="margin-bottom:10px"><div class="body"><div class="x-two"><div><label for="xst-sal">Monthly salary (AED)</label><input id="xst-sal" inputmode="decimal" value="${L.sal || ''}" placeholder="e.g. 1800"></div>
-        <div><label for="xst-from">Salary counted from (month)</label><input id="xst-from" type="month" value="${esc(L.from)}"></div></div>
-        <button class="btn sec" data-xstsave="${esc(sel.name)}" style="width:100%;margin-top:8px">Save salary</button>
-        <p class="hint" style="margin:6px 0 0">Absent days and overtime come from the Daily Site Reports (worker name must match). Leave = basic ÷ 30 × absent days · OT = basic ÷ 30 ÷ 8 × ${XOT_MULT.toFixed(2)} per hour${L.sal ? ' (AED ' + L.hour.toFixed(2) + '/h)' : ''}.</p></div></div>` : ''}
-      ${L.rows.length ? `<div class="x-sec">Payroll · month by month</div>${L.rows.slice(0, 12).map(r => { const now = r.m === today().slice(0, 7), ln = (a, b, c) => `<div class="x-vrow" style="font-size:13px;padding:3px 0${c ? ';font-weight:700' : ''}"><span>${a}</span><b>${b}</b></div>`;
-        return `<div class="card" style="margin-bottom:8px"><div class="body" style="padding:8px 12px"><div class="x-vrow" style="border-bottom:1px solid var(--line);padding-bottom:4px"><b>${xMonName(r.m)}${now ? ' <small class="hint">· so far</small>' : ''}</b><b class="${r.bal > 0.5 ? 'neg' : ''}">${r.basic ? 'Balance ' + aed(r.bal) : ''}</b></div>
-          ${r.basic ? ln('Basic salary', aed(r.basic)) + ln('Leave' + (r.abs ? ' (' + r.abs + ' day' + (r.abs > 1 ? 's' : '') + ' absent)' : ''), r.leave ? '−' + aed(r.leave) : '0.00') + ln('Current salary', aed(r.cur)) + ln('O.T' + (r.otH ? ' (' + r.otH + ' h)' : ''), aed(r.ot)) + ln('Total', aed(r.total), 1)
-              + ln('Advance deducted', r.ded ? '−' + aed(r.ded) : '0.00') + ln('Paid (bank / cash)', r.paid ? '−' + aed(r.paid) : '0.00') + ln('Balance', aed(r.bal), 1)
-            : `<p class="hint" style="margin:4px 0">${r.abs ? r.abs + ' day' + (r.abs > 1 ? 's' : '') + ' absent · ' : ''}${r.otH ? r.otH + ' h overtime · ' : ''}Set the monthly salary to work out the payroll.${r.paid ? ' Paid ' + aed(r.paid) + '.' : ''}</p>`}
-          ${r.adv ? `<small class="hint">Advance taken this month: ${aed(r.adv)}</small>` : ''}</div></div>`; }).join('')}` : ''}`;
+    const now0 = today().slice(0, 7), fmtD = n => n + ' day' + (n === 1 ? '' : 's');
+    const top = `<div class="x-bal${L.pending > 0 ? ' neg' : ''}"><small>${esc(sel.name.toUpperCase())} · SALARY STILL TO PAY</small><b><span>AED</span>${L.pending == null ? '–' : aed(Math.max(0, L.pending))}</b>
+        <div class="x-row"><div><i>Monthly salary</i>${L.sal ? aed(L.sal) : 'not set'}</div><div><i>Advance to recover</i>${aed(L.advBal)}</div></div></div>
+      ${L.pending == null ? `<p class="x-warn">Set the monthly salary below – then the app works out what is still to pay, using absent days and overtime from the site reports.</p>` : L.pending < -0.5 ? `<p class="hint">Paid AED ${aed(-L.pending)} more than earned so far.</p>` : ''}`;
+    const months = L.rows.filter(r => r.basic || r.paid || r.abs || r.otH).slice(0, 12);
+    const tbl = months.length ? `<div class="x-sec">Month by month <span class="hint" style="font-weight:500">tap a month for details</span></div>
+      <div class="card"><div class="body" style="padding:4px 10px">
+        <div class="x-vrow" style="font-size:12px;color:var(--muted);font-weight:700"><span style="flex:1.3">Month</span><span style="flex:1;text-align:right">Earned</span><span style="flex:1;text-align:right">Paid</span><span style="flex:1;text-align:right">To pay</span></div>
+        ${months.map(r => { const paidAll = xr2(r.paid + r.ded), now = r.m === now0;
+          const ln = (a, b) => `<div class="x-vrow" style="font-size:13px;padding:2px 0"><span>${a}</span><b>${b}</b></div>`;
+          return `<details style="border-top:1px solid var(--line)"><summary class="x-vrow" style="cursor:pointer;padding:8px 0;font-size:14px;list-style:none"><span style="flex:1.3"><b>${xMonName(r.m)}</b>${now ? '<br><small class="hint">so far</small>' : ''}</span>
+              <span style="flex:1;text-align:right">${r.basic ? aed(r.total) : '–'}</span><span style="flex:1;text-align:right">${aed(paidAll)}</span><b style="flex:1;text-align:right" class="${r.bal > 0.5 ? 'neg' : ''}">${r.basic ? aed(r.bal) : '–'}</b></summary>
+            <div style="padding:2px 0 10px">${r.basic ? ln('Monthly salary', aed(r.basic)) + (r.abs ? ln('Absent ' + fmtD(r.abs) + ' (not paid)', '−' + aed(r.leave)) : '') + (r.otH ? ln('Overtime ' + r.otH + ' h', '+' + aed(r.ot)) : '')
+                + ln('<b>Earned this month</b>', aed(r.total)) + (r.ded ? ln('Advance cut from salary', '−' + aed(r.ded)) : '') + (r.paid ? ln('Salary paid', '−' + aed(r.paid)) : '') + ln('<b>Still to pay</b>', aed(r.bal))
+              : `<p class="hint" style="margin:0">${r.abs ? 'Absent ' + fmtD(r.abs) + '. ' : ''}${r.otH ? 'Overtime ' + r.otH + ' h. ' : ''}Set the monthly salary to work out the pay.</p>`}
+              ${r.adv ? `<small class="hint">Advance given this month: AED ${aed(r.adv)}</small>` : ''}</div></details>`; }).join('')}
+      </div></div>` : '';
     let run = 0;
     const lines = sel.lines.slice().sort((a, b) => a.date.localeCompare(b.date)).map(t => { const g = t.type === 'EXPENSE'; run = xr2(run + (g ? t.amount : -t.amount));
       return `<button class="x-it" data-xopen="${esc(t.id)}"><span class="ic ${g ? '' : 'in'}">${g ? 'AD' : 'AR'}</span>
-        <span class="t"><b>${g ? 'Advance given' : 'Recovered – ' + esc(t.method)}</b><small>${esc(t.voucher)} · ${dmy(t.date)}${t.item && g ? ' · ' + esc(t.item) : ''}</small></span>
-        <span class="a ${g ? 'out' : 'in'}">${g ? '' : '−'}${aed(t.amount)}<br><small style="color:var(--muted);font-weight:500">bal ${aed(run)}</small></span></button>`; }).join('');
-    xMain().innerHTML = salCard + `
+        <span class="t"><b>${g ? 'Advance given' : 'Advance paid back – ' + esc(t.method)}</b><small>${esc(t.voucher)} · ${dmy(t.date)}${t.item && g ? ' · ' + esc(t.item) : ''}</small></span>
+        <span class="a ${g ? 'out' : 'in'}">${g ? '' : '−'}${aed(t.amount)}<br><small style="color:var(--muted);font-weight:500">left ${aed(run)}</small></span></button>`; }).join('');
+    const setup = mgr ? `<details class="card" style="margin-top:10px"${L.sal ? '' : ' open'}><summary style="cursor:pointer;padding:12px 14px;font-weight:700">Salary settings</summary><div class="body" style="padding-top:0">
+        <div class="x-two"><div><label for="xst-sal">Monthly salary (AED)</label><input id="xst-sal" inputmode="decimal" value="${L.sal || ''}" placeholder="e.g. 1800"></div>
+        <div><label for="xst-from">Count salary from (month)</label><input id="xst-from" type="month" value="${esc(L.from)}"></div></div>
+        <button class="btn sec" data-xstsave="${esc(sel.name)}" style="width:100%;margin-top:8px">Save</button>
+        <p class="hint" style="margin:6px 0 0">Absent day = salary ÷ 30 not paid${L.sal ? ' (AED ' + L.day.toFixed(2) + ')' : ''}. Overtime hour = salary ÷ 30 ÷ 8${L.sal ? ' (AED ' + L.hour.toFixed(2) + ')' : ''}. Both come from the Daily Site Reports – the worker's name there must be the same.</p></div></details>` : '';
+    xMain().innerHTML = top + `
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">${xCanAdd() ? `<button class="btn" style="flex:1" data-xstpay="${esc(sel.name)}">Pay salary</button><button class="btn sec" style="flex:1" data-xstadv="${esc(sel.name)}">Give advance</button>` : ''}
-        ${xCanAdd() && L.advBal > 0 ? `<button class="btn ok" style="flex:1" data-xrecover="${esc(sel.name)}">Record recovery</button>` : ''}</div>
-      ${lines ? `<div class="x-sec">Advances</div><div class="x-list">${lines}</div>` : ''}
+        ${xCanAdd() && L.advBal > 0 ? `<button class="btn ok" style="flex:1" data-xrecover="${esc(sel.name)}">Advance paid back</button>` : ''}</div>
+      ${tbl}
+      ${lines ? `<details class="card" style="margin-top:10px"><summary style="cursor:pointer;padding:12px 14px;font-weight:700">Advance history · AED ${aed(L.advBal)} left</summary><div class="x-list" style="padding:0 8px 8px">${lines}</div></details>` : ''}
+      ${setup}
       <div class="x-save"><div><button class="btn sec" data-xadvback>Back</button></div></div>`;
     return;
   }
   { const all = xStaffNames().map(n => Object.assign({ n }, xStaffLedger(n)));
     const totP = xr2(all.reduce((s, p) => s + Math.max(0, p.pending || 0), 0)), totA = xr2(all.reduce((s, p) => s + Math.max(0, p.advBal), 0));
-    xMain().innerHTML = `<div class="x-tot"><span>Salary pending AED ${aed(totP)}</span><span style="color:var(--danger)">Advances AED ${aed(totA)}</span></div>
-      <div class="x-list">${all.map(p => `<button class="x-it" data-xadv="${esc(xKey(p.n))}"><span class="ic ${(p.pending || 0) > 0 || p.advBal > 0 ? '' : 'in'}">${esc(p.n.slice(0, 2).toUpperCase())}</span>
-        <span class="t"><b>${esc(p.n)}</b><small>${p.sal ? 'Salary ' + aed(p.sal) + '/month' : 'Salary not set'}${p.advBal ? ' · advance ' + aed(p.advBal) : ''}</small></span>
-        <span class="a ${(p.pending || 0) > 0 ? 'out' : 'in'}">${p.pending == null ? '–' : p.pending > 0 ? aed(p.pending) : 'Clear'}</span></button>`).join('') || '<div class="empty">No staff yet. Add names in the Staff tab of the expense sheet, or pay a salary / advance with a staff name.</div>'}</div>
-      <p class="hint" style="margin-top:12px">Right = salary pending. Tap a name for month by month, advances and to set the monthly salary.</p>
-      <div class="x-save"><div><button class="btn sec" data-xback="home">Back</button>${xCanAdd() ? '<button class="btn sec" data-xnew="RECOVERY">Record recovery</button>' : ''}<button class="btn" data-xadvprint>Print advances</button></div></div>`;
+    xMain().innerHTML = `<div class="x-stats"><div><b>${aed(totP)}</b><small>Salary still to pay</small></div><div><b class="${totA > 0 ? 'neg' : ''}">${aed(totA)}</b><small>Advances to recover</small></div><div><b>${all.length}</b><small>Staff</small></div></div>
+      <div class="x-list" style="margin-top:10px">${all.map(p => `<button class="x-it" data-xadv="${esc(xKey(p.n))}"><span class="ic ${(p.pending || 0) > 0.5 ? '' : 'in'}">${esc(p.n.slice(0, 2).toUpperCase())}</span>
+        <span class="t"><b>${esc(p.n)}</b><small>${p.sal ? 'Salary ' + aed(p.sal) : 'Salary not set'}${p.advBal > 0 ? ' · advance ' + aed(p.advBal) : ''}</small></span>
+        <span class="a ${(p.pending || 0) > 0.5 ? 'out' : 'in'}">${p.pending == null ? '<small style="font-weight:500">set salary</small>' : p.pending > 0.5 ? aed(p.pending) + '<br><small style="font-weight:500">to pay</small>' : 'Paid up'}</span></button>`).join('') || '<div class="empty">No staff yet. Workers appear here from the Daily Site Reports, or when you pay a salary / advance with a staff name.</div>'}</div>
+      <div class="x-save"><div><button class="btn sec" data-xback="home">Back</button><button class="btn" data-xadvprint>Print advances</button></div></div>`;
     return;
   }
   if (sel) {
@@ -7401,7 +7442,7 @@ window.XPUSH_LOG=[];window.xPushLog=function(m){try{XPUSH_LOG.push(new Date().to
 OneSignalDeferred.push(async function(OneSignal){try{await OneSignal.init({appId:'4f20169d-1365-467f-9a03-de44ccb38633',serviceWorkerPath:'OneSignalSDKWorker.js',serviceWorkerParam:{scope:'/'},notifyButton:{enable:false},promptOptions:{autoPrompt:false}});window.XPUSH=OneSignal;xPushLog('ready');
 try{OneSignal.User.PushSubscription.addEventListener('change',function(e){var c=e&&e.current||{};xPushLog('sub change: optedIn='+c.optedIn+' token='+(c.token?'yes':'no')+' id='+(c.id?String(c.id).slice(0,8):'-'));});}catch(e){}
 try{OneSignal.Notifications.addEventListener('permissionChange',function(p){xPushLog('permission: '+p);});}catch(e){}
-if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612041211';
+if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612041225';
 (function(){var hadSW='serviceWorker' in navigator&&navigator.serviceWorker.controller,re=false;
 if('serviceWorker' in navigator){navigator.serviceWorker.register('OneSignalSDKWorker.js');
  navigator.serviceWorker.addEventListener('controllerchange',function(){if(hadSW&&!re){re=true;location.reload();}});}
