@@ -942,7 +942,21 @@ const ONLINE = GAS || location.protocol === 'https:';
 
 const $ = id => document.getElementById(id);
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
-const keep = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+/* save on this phone. When the phone's storage is full, copies the server can send again (expenses cache, Arabic words,
+   receipt thumbnails) are cleared and it tries once more; a cache that still does not fit is removed, never left stale.
+   Returns true when saved, so callers can say "not saved" instead of pretending. */
+const KEEP_SHED = ['rc.thumbs', 'at.ar.dict', 'exp.cache'];
+let keepWarned = false;
+const keep = (k, v) => {
+  let s; try { s = JSON.stringify(v); } catch (e) { return false; }
+  const put = () => { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, s); };
+  try { put(); return true; } catch (e) {}
+  KEEP_SHED.forEach(c => { if (c !== k) try { localStorage.removeItem(c); } catch (e) {} });
+  try { put(); return true; } catch (e) {}
+  if (KEEP_SHED.includes(k)) try { localStorage.removeItem(k); } catch (e) {}
+  if (!keepWarned) { keepWarned = true; setTimeout(() => toast('Phone storage is full – some work could not be kept on this phone. Save to the server now.'), 0); }
+  return false;
+};
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 /* read a number the way people type it: "1,250", "1 250", Arabic digits ٥٠٠ / ۵۰۰, Arabic decimal ٫ – never "1,250" → 1 */
 const toNum = v => { if (typeof v === 'number') return isFinite(v) ? v : 0;
@@ -950,6 +964,8 @@ const toNum = v => { if (typeof v === 'number') return isFinite(v) ? v : 0;
     .replace(/٫/g, '.').replace(/[,\s٬ ]/g, '');
   const n = parseFloat(s); return isFinite(n) ? n : 0; };
 const num = v => toNum(v);
+/* the first number in a typed quantity: "1,250 bags" → 1250, "٥٠ كيس" → 50, "20 MM 5 CUM" → 20 (same rule as before, now with Arabic digits) */
+const qtyNum = q => { const m = String(q ?? '').match(/[\d٠-٩۰-۹][\d٠-٩۰-۹.,٫٬]*/); return m ? toNum(m[0]) : 0; };
 const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 const fmtDate = d => d ? d.split('-').reverse().join('.') : '';
 const copy = o => JSON.parse(JSON.stringify(o));
@@ -1176,11 +1192,11 @@ function newReport(prev, site){
     sub:[], co:[], rec:[{}], sent:[{}], work:[{},{},{}], photos:[], stk: settings.mats.map(m => ({ mat:m, unit:unitOf(m) })) };
   if (prev){
     // carry forward: closing → opening, keep the same labour list
-    r.stk = prev.stk.map(s => ({ mat:s.mat, unit: s.unit != null && s.unit !== '' ? s.unit : unitOf(s.mat), open: closing(s) }));
+    r.stk = (prev.stk || []).map(s => ({ mat:s.mat, unit: s.unit != null && s.unit !== '' ? s.unit : unitOf(s.mat), open: closing(s) }));
     settings.mats.forEach(m => { if (!r.stk.some(s => s.mat===m)) r.stk.push({ mat:m, unit:unitOf(m) }); });
-    r.sub = copy(prev.sub);
+    r.sub = copy(prev.sub || []);
     // same workers as yesterday, marked Present with today's default times
-    r.co = copy(prev.co).filter(x => x.v===2 && (x.name || x.trade)).map(x => coCount(Object.assign(x, { status:'Present', tin:r.tin, tout:r.tout })));
+    r.co = copy(prev.co || []).filter(x => x.v===2 && (x.name || x.trade)).map(x => coCount(Object.assign(x, { status:'Present', tin:r.tin, tout:r.tout })));
     r.site = prev.site; r.eng = prev.eng;
   }
   r.recDocs = []; r.sentDocs = [];
@@ -1267,7 +1283,7 @@ function dsrStockMatch(mat, desc){
 function dsrSyncStock(){
   let ch = false;
   (cur.stk || []).forEach(s => { if (!s.mat || s._manual) return;
-    const tot = +(dsrFilled(cur.rec).filter(m => dsrStockMatch(s.mat, m.desc)).reduce((n, m) => n + (parseFloat(String(m.qty || '').replace(/,/g, '').match(/[\d.]+/) || 0) || 0), 0)).toFixed(3);
+    const tot = +(dsrFilled(cur.rec).filter(m => dsrStockMatch(s.mat, m.desc)).reduce((n, m) => n + qtyNum(m.qty), 0)).toFixed(3);
     if (tot && (s.recd === '' || s.recd == null || s._auto)) { if (+s.recd !== tot) { s.recd = String(tot); ch = true; } s._auto = true; }
     else if (!tot && s._auto) { s.recd = ''; delete s._auto; ch = true; } });
   if (ch) { renderSec('stk'); dsrRefresh(); }
@@ -1322,7 +1338,7 @@ function shrink(file, max = 1600, q = 0.75){
       URL.revokeObjectURL(img.src);
       res(c.toDataURL('image/jpeg', q));
     };
-    img.onerror = () => rej(new Error('Could not read that photo'));
+    img.onerror = () => { URL.revokeObjectURL(img.src); rej(new Error('Could not read that photo')); };
     img.src = URL.createObjectURL(file);
   });
 }
@@ -1524,7 +1540,7 @@ async function scanResult(S, pages){
   return url;
 }
 $('photo-input').onchange = async e => {
-  const files = [...e.target.files]; e.target.value = '';
+  const files = [...e.target.files]; e.target.value = ''; let added = 0;
   for (const file of files){
     const report = cur;
     let p;
@@ -1536,13 +1552,14 @@ $('photo-input').onchange = async e => {
         const r = await server('uploadPhoto', p.src, `${report.site} ${fmtDate(report.date)} ${n}.jpg`, dsrPin());
         p.id = r.id; delete p.src; delete p.uploading;
       }
+      added++;
     } catch (err) {
-      if (p) report.photos.splice(report.photos.indexOf(p), 1);
+      const at = p ? report.photos.indexOf(p) : -1; if (at >= 0) report.photos.splice(at, 1);   // already removed by hand: touch no other photo
       toast('Photo not added: ' + errText(err));
     }
     if (cur === report) renderPhotos();
   }
-  if (files.length) toast('Photos added — tap Save to keep them in the report');
+  if (added) toast((added < files.length ? added + ' of ' + files.length + ' photos added' : 'Photos added') + ' — tap Save to keep them in the report');   // a failure keeps its own message
 };
 /* ---------- delivery note / gate pass scanning (received + sent-out materials) ---------- */
 const docKey = sec => sec + 'Docs';
@@ -1573,7 +1590,7 @@ function renderDocs(sec){
     } else toast(res.note === 'nokey' ? 'Photo saved. Automatic reading is not switched on yet – please type the items.'
                                       : 'Photo saved, but the items could not be read. Please type them.');
   } catch (err) {
-    if (p) report[k].splice(report[k].indexOf(p), 1);
+    const at = p ? report[k].indexOf(p) : -1; if (at >= 0) report[k].splice(at, 1);
     toast('Scan failed: ' + errText(err));
   }
   if (cur === report) renderDocs(sec);
@@ -1636,7 +1653,7 @@ document.addEventListener('click', async e => {
     if (!X.pin) { toast('Open Expenses once and sign in with your PIN, then try again'); return; }
     const m = cur.rec[+d.billrec], q = String(m.qty || '');
     X.preRec = { alloc: normSite(cur.site), party: String(m.party || '').trim(), item: String(m.desc || '').trim(), cat: 'Materials', date: cur.date,
-      lines: [{ desc: String(m.desc || '').trim(), qty: String(parseFloat(q.replace(/,/g, '')) || ''), unit: q.replace(/[\d.,\s]+/g, ' ').trim(), rate: '', amount: '' }] };
+      lines: [{ desc: String(m.desc || '').trim(), qty: String(qtyNum(q) || ''), unit: q.replace(/[\d٠-٩۰-۹.,٫٬\s]+/g, ' ').trim(), rate: '', amount: '' }] };
     openExp(); xNew('EXPENSE'); toast('Expense started from the delivery – add the amount or scan the bill'); return;
   }
   if ('sitepage' in d){ X.siteCode = normSite(cur.site); X.view = 'site'; X.goAfter = 'site'; openExp(); return; }
@@ -1653,8 +1670,9 @@ document.addEventListener('click', async e => {
   }
   if (d.tab) showTab(d.tab);
   if (d.open){
+    const r = reports.find(x => x.id==d.open); if (!r) { toast('That report is no longer there – refreshing the list'); renderList(); return; }
     if (dirty && !await ask('The current report has unsaved changes. Discard them and open this report?', 'Discard & open')) return;
-    cur = copy(reports.find(r => r.id==d.open)); dirty = false; render(); showTab('form');
+    cur = copy(r); dirty = false; render(); showTab('form');
   }
   if (d.rm){
     const r = reports.find(x => x.id==d.rm);
@@ -1684,8 +1702,8 @@ function renderList(){
     .filter(r => !q || JSON.stringify(r).toLowerCase().includes(q) || fmtDate(r.date).includes(q));
   $('t-saved').textContent = reports.length + ' total';
   $('list').innerHTML = items.length ? items.map(r => {
-    const men = [...r.sub, ...r.co].reduce((s,x)=>s+num(x.skilled)+num(x.unskilled),0);
-    const w = r.work.map(x=>x.text).filter(Boolean)[0] || '';
+    const men = [...(r.sub || []), ...(r.co || [])].reduce((s,x)=>s+num(x.skilled)+num(x.unskilled),0);
+    const w = (r.work || []).map(x=>x.text).filter(Boolean)[0] || '';
     return `<div class="item"><div class="t"><b>${fmtDate(r.date)}</b> · ${esc(r.site)}<br><small>${men} manpower${(r.photos||[]).length ? ' · ' + r.photos.length + ' photos' : ''}${w?' · '+esc(w.slice(0,60)):''}</small></div>
       <button class="btn sec" data-open="${r.id}">Open</button><button class="btn danger" data-rm="${r.id}" aria-label="Delete report">✕</button></div>`;
   }).join('') : '<div class="item"><small>No saved reports yet. Fill in the Report tab and tap Save.</small></div>';
@@ -2048,19 +2066,33 @@ $('r-print').onclick = () => {
 };
 
 /* ---------- save / new ---------- */
-async function save(){
+/* one save at a time: a second tap, "Change site" or any other caller while a save is running gets the same result */
+let saving = null;
+function save(){
+  if (!saving) saving = saveNow().finally(() => { saving = null; });
+  return saving;
+}
+async function saveNow(){
   if (busyPhotos(cur)){ toast('Wait for the photos to finish uploading'); return false; }
   cur.site = normSite(cur.site); if ($('f-site').value !== cur.site) $('f-site').value = cur.site;
   if (!cur.site) { toast('Choose the site first (step 1)'); const s = $('f-site'); if (s) s.focus(); return false; }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(cur.date || ''))) { toast('Choose the date first (step 1)'); const d = $('f-date'); if (d) d.focus(); return false; }
   const dup = reports.find(r => r.date===cur.date && r.site===cur.site && r.id!==cur.id);
   if (dup && !await ask(`A report for ${fmtDate(cur.date)} (${cur.site}) already exists. Replace it?`, 'Replace')) return false;
-  const r = copy(cur);
+  const mine = cur, snap = JSON.stringify(cur), r = JSON.parse(snap);
   const btn = $('b-save'); btn.disabled = true; btn.textContent = 'Saving…';
   try {
     if (ONLINE) reports = fixSites(await server('saveReport', r, dsrPin(), dup ? String(dup.id) : ''));
-    else { reports = reports.filter(x => x!==dup && x.id!==r.id).concat(r); keep(KEY_R, reports); }
-    dirty = false; keep(DRAFT_DSR, null); keep(KEY_SITE, r.site); toast(ONLINE ? 'Report saved' : 'Report saved on this device'); return true;
+    else {
+      const next = reports.filter(x => x!==dup && x.id!==r.id).concat(r);
+      if (!keep(KEY_R, next)) throw new Error('This phone\'s storage is full');
+      reports = next;
+    }
+    keep(KEY_SITE, r.site);
+    // anything typed while the save was running is not in the saved copy: keep it marked unsaved (and in the draft)
+    if (cur === mine && JSON.stringify(cur) === snap) { dirty = false; keep(DRAFT_DSR, null); toast(ONLINE ? 'Report saved' : 'Report saved on this device'); }
+    else { draftSave(); toast('Report saved – newer changes are not saved yet, tap Save again'); }
+    return true;
   } catch (err) { draftSave(); toast('Not saved: ' + errText(err) + ' – kept on this phone, try again when you have signal'); return false; }
   finally { btn.disabled = false; btn.textContent = 'Save'; }
 }
@@ -2753,8 +2785,8 @@ function xReimb(){
   list.forEach(t => { (by[t.by] = by[t.by] || []).push(t); });
   const people = Object.keys(by).sort();
   const opt = v => `<option>${esc(v)}</option>`;
-  xMain().innerHTML = `<div class="x-tot"><span>${list.length} entries</span><span style="color:var(--danger)">AED ${aed(list.reduce((s, t) => s + t.amount, 0))} to pay back</span></div>
-    ${people.map(p => { const sum = by[p].reduce((s, t) => s + t.amount, 0);
+  xMain().innerHTML = `<div class="x-tot"><span>${list.length} entries</span><span style="color:var(--danger)">AED ${aed(list.reduce((s, t) => s + (+t.amount || 0), 0))} to pay back</span></div>
+    ${people.map(p => { const sum = by[p].reduce((s, t) => s + (+t.amount || 0), 0);
       return `<div class="x-sec">${esc(p)} · AED ${aed(sum)}</div><div class="x-list">${by[p].map(xRow).join('')}</div>
       ${xIsAdmin() ? `<div class="x-reimb"><select data-xrbox="${esc(p)}"><option value="">Paid by bank / other</option>${X.d.boxes.filter(b => !/^TEST/.test(b)).map(opt).join('')}</select>
         <button class="btn ok" data-xreimb="${esc(p)}">Mark AED ${aed(sum)} reimbursed</button></div>` : ''}`; }).join('')
@@ -2773,7 +2805,10 @@ const xInPer = (d, per) => !per || String(d).slice(0, 7) === per;
 function xCosts(per){
   const by = {};
   X.d.txns.forEach(t => { if (!xLive2(t) || !xInPer(t.date, per)) return;
-    const parts = (t.splits || []).length ? t.splits.map(s => ({ site: s.site, amt: +s.amount || 0 })) : [{ site: t.alloc || '(not given)', amt: t.amount }];
+    // without VAT (recovered from FTA), the same as the P&L: a VAT invoice counts its net amount, a split shares that net
+    // (+x || 0: a blank amount from the sheet arrives as '' – added as text it would glue the totals together)
+    const net = (site) => +xNetOf(t, site) || 0;
+    const parts = (t.splits || []).length ? t.splits.map(s => ({ site: s.site, amt: net(s.site) })) : [{ site: t.alloc || '(not given)', amt: net() }];
     parts.forEach(p => { const s = by[p.site] || (by[p.site] = { site: p.site, total: 0, cats: {}, parties: {}, months: {}, n: 0 });
       s.total += p.amt; s.n++; const c = t.cat || 'Miscellaneous'; s.cats[c] = (s.cats[c] || 0) + p.amt;
       if (t.party) s.parties[t.party] = (s.parties[t.party] || 0) + p.amt; const m = t.date.slice(0, 7); s.months[m] = (s.months[m] || 0) + p.amt; }); });
@@ -2781,6 +2816,7 @@ function xCosts(per){
 }
 function xLabour(site, per){
   const r = { sk: 0, us: 0, sub: 0, days: 0 }, days = new Set(), st = X.d.settings;
+  site = normSite(site);   // "AT14" in the Sites tab and "AT014" in the reports are the same site
   (typeof reports !== 'undefined' ? reports : []).forEach(rep => { if (normSite(rep.site) !== site || !xInPer(rep.date, per)) return;
     days.add(rep.date); (rep.co || []).forEach(x => { r.sk += num(x.skilled); r.us += num(x.unskilled); });
     (rep.sub || []).forEach(x => { r.sub += num(x.skilled) + num(x.unskilled); }); });
@@ -2808,7 +2844,7 @@ function xCost(){
     xMain().innerHTML = `
       <div class="x-bal${bud.total && grand > bud.total ? ' neg' : ''}"><small>${isOv ? 'OVERHEAD' : 'SITE'} · ${esc(site)}${info.client ? ' · ' + esc(info.client) : ''}</small>
         <b><span>AED</span>${aed(grand)}</b>
-        <div class="x-row"><div><i>Expenses</i>${aed(s.total)}</div>${lab ? `<div><i>Company labour</i>${lab.rated ? aed(lab.cost) : '–'}</div>` : ''}<div><i>Budget</i>${bud.total ? aed(bud.total) : 'not set'}</div>
+        <div class="x-row"><div><i>Expenses (excl. VAT)</i>${aed(s.total)}</div>${lab ? `<div><i>Company labour</i>${lab.rated ? aed(lab.cost) : '–'}</div>` : ''}<div><i>Budget</i>${bud.total ? aed(bud.total) : 'not set'}</div>
         ${bud.total ? `<div><i>Used</i>${xPct(grand, bud.total)}%</div>` : ''}</div>${bud.total ? xBar(grand, bud.total) : ''}</div>
       ${bud.total && grand >= bud.total * 0.8 ? `<div class="x-warn">${grand >= bud.total ? 'Over budget by AED ' + aed(grand - bud.total) : xPct(grand, bud.total) + '% of the budget is used – only AED ' + aed(bud.total - grand) + ' left'}.</div>` : ''}
       <div class="x-filt" style="grid-template-columns:1fr">${perSel}</div>
@@ -2834,7 +2870,7 @@ function xCost(){
       <span class="a ${b && g > b ? 'out' : ''}">${aed(g)}</span></button>`; };
   const tot = rows.reduce((s, r) => s + r.total, 0);
   xMain().innerHTML = `<div class="x-filt" style="grid-template-columns:1fr">${perSel}</div>
-    <div class="x-tot"><span>Total expenses AED ${aed(tot)}</span><span>${sitesR.length} sites</span></div>
+    <div class="x-tot"><span>Total expenses excl. VAT AED ${aed(tot)}</span><span>${sitesR.length} sites</span></div>
     <div class="x-sec">Sites</div><div class="x-list">${sitesR.map(line).join('') || '<div class="empty">No site expenses yet.</div>'}</div>
     ${ovR.length ? `<div class="x-sec">Overheads</div><div class="x-list">${ovR.map(line).join('')}</div>` : ''}
     <div class="x-save"><div><button class="btn sec" data-xback="home">Back</button></div></div>`;
@@ -2873,12 +2909,12 @@ function xCostPrint(){
     .sc .ft{margin-top:8px;font-size:7.5pt;color:#5d6a7e}</style>
     <div class="sc">${prHead((isOv ? 'OVERHEAD' : 'SITE') + ' COST SHEET', esc(site))}
     <div class="inf"><div><b>Client</b>${esc(info.client || '–')}</div><div><b>Plot</b>${esc(info.plot || '–')}</div><div><b>Consultant</b>${esc(info.consultant || '–')}</div><div><b>Period</b>${esc(perTxt)}</div></div>
-    <h2>SUMMARY</h2><table><thead><tr><th>Category</th><th class="n">Spent (AED)</th><th class="n">Budget (AED)</th><th class="n">% used</th></tr></thead><tbody>
+    <h2>SUMMARY</h2><table><thead><tr><th>Category</th><th class="n">Spent excl. VAT (AED)</th><th class="n">Budget (AED)</th><th class="n">% used</th></tr></thead><tbody>
     ${cats.map(c => { const a = s.cats[c] || 0, b = bud.cats[c] || 0; return `<tr><td>${esc(c)}</td><td class="n">${aed(a)}</td><td class="n">${b ? aed(b) : '–'}</td><td class="n${b && a > b ? ' over' : ''}">${b ? xPct(a, b) + '%' : '–'}</td></tr>`; }).join('')}
     ${lab ? `<tr><td>Company labour (DSR: ${lab.sk} skilled + ${lab.us} unskilled man-days)</td><td class="n">${lab.rated ? aed(lab.cost) : 'rates not set'}</td><td class="n">–</td><td class="n">–</td></tr>` : ''}
     </tbody><tfoot><tr><td>TOTAL COST</td><td class="n">${aed(grand)}</td><td class="n">${bud.total ? aed(bud.total) : '–'}</td><td class="n${bud.total && grand > bud.total ? ' over' : ''}">${bud.total ? xPct(grand, bud.total) + '%' : '–'}</td></tr></tfoot></table>
-    <h2>EXPENSE LINES</h2><table><thead><tr><th>Date</th><th>Voucher</th><th>Category</th><th>Item / paid to</th><th class="n">AED</th></tr></thead><tbody>
-    ${lines.map(t => { const a = (t.splits || []).length ? (+((t.splits.find(x => x.site === site) || {}).amount) || 0) : t.amount;
+    <h2>EXPENSE LINES</h2><table><thead><tr><th>Date</th><th>Voucher</th><th>Category</th><th>Item / paid to</th><th class="n">AED excl. VAT</th></tr></thead><tbody>
+    ${lines.map(t => { const a = +xNetOf(t, (t.splits || []).length ? site : undefined) || 0;
       return `<tr><td>${dmy(t.date)}</td><td>${esc(t.voucher)}</td><td>${esc(t.cat)}</td><td>${esc([t.item, t.party].filter(Boolean).join(' – '))}${(t.splits || []).length ? ' (share)' : ''}</td><td class="n">${aed(a)}</td></tr>`; }).join('') || '<tr><td colspan="5">No expenses.</td></tr>'}
     </tbody><tfoot><tr><td colspan="4">Total expenses</td><td class="n">${aed(s.total)}</td></tr></tfoot></table>
     <div class="sig"><div>Prepared by</div><div>Checked by</div><div>Approved by (MD)</div></div>
@@ -5189,7 +5225,7 @@ function xProjMoney(code){
         <span class="t"><b>${esc(x.no)}</b><small>${dmy(x.date)} · ${st}${x.kind === 'INV' && /Part|Unpaid/.test(st) ? ' · due ' + aed(x.total - xDocPaid(x)) : ''}</small></span><span class="a">${aed(x.total)}</span></button>`; }).join('') || '<div class="empty" style="padding:10px">No certificates or invoices yet.</div>'}</div>
       ${recs.length ? `<div class="x-sec">Payments received</div><div class="x-list">${recs.map(xRow).join('')}</div>` : ''}
       ${chq.length ? `<div class="x-sec">Cheques not cleared</div><div class="x-list">${chq.map(c => `<button class="x-it" data-xchq="${esc(c.id)}"><span class="ic tr">${esc(String(c.no).slice(-3))}</span><span class="t"><b>${esc(c.party)}</b><small>Chq ${esc(c.no)} · ${dmy(c.date)} · ${esc(c.status)}</small></span><span class="a">${aed(c.amount)}</span></button>`).join('')}</div>` : ''}`, true)}
-    ${fold('Costs', 'AED ' + aed(cost) + (bud.total ? ' of ' + aed(bud.total) : ''), `
+    ${fold('Costs (excl. VAT)', 'AED ' + aed(cost) + (bud.total ? ' of ' + aed(bud.total) : ''), `
       ${bud.total ? xBar(cost, bud.total) + `<p class="hint">${xPct(cost, bud.total)}% of the budget used.</p>` : '<p class="hint">No budget set.</p>'}
       ${cats.map(([c, v]) => `<div class="x-vrow"><span>${esc(c)}</span><b>${aed(v)}</b></div>`).join('')}
       ${lab.cost ? `<div class="x-vrow"><span>Company labour (${lab.sk + lab.us} man-days)</span><b>${aed(lab.cost)}</b></div>` : ''}
@@ -6402,8 +6438,18 @@ function xSuppRecPrint(){
 }
 
 /* ---------- events ---------- */
+/* every tap in Expenses goes through here. A button whose action is still running (saving, approving, cancelling…)
+   ignores more taps, so a double tap never sends the same thing twice; an unexpected error is shown, not lost. */
+const xBusyBtns = new WeakSet();
 $('exp').addEventListener('click', async e => {
   const b = e.target.closest('button,[data-x],[data-xact]'); if (!b) return;   // [data-xact]: tap a row of the Gantt chart
+  if (xBusyBtns.has(b) || b.disabled) return;
+  xBusyBtns.add(b); b.setAttribute('aria-busy', 'true');
+  try { await xClick(e, b); }
+  catch (er) { console.error(er); toast(errText(er)); }
+  finally { xBusyBtns.delete(b); b.removeAttribute('aria-busy'); }
+});
+async function xClick(e, b){
   const D = b.dataset;
   if ('xhome' in D) { if (history.state === 'app') { X.goingHome = true; history.back(); } else goHome(); return; }
   if (D.xdraft != null) { const dr = load(DRAFT_EXP, null);
@@ -6985,7 +7031,7 @@ $('exp').addEventListener('click', async e => {
   if ('xadvprint' in D) return xAdvPrint();
   if (D.xrecover) { X.preStaff = D.xrecover; X.advSel = ''; return xNew('RECOVERY'); }
   if (D.xreimb) {
-    const p = D.xreimb, ids = xToReimb().filter(t => t.by === p).map(t => t.id), sum = xToReimb().filter(t => t.by === p).reduce((s, t) => s + t.amount, 0);
+    const p = D.xreimb, ids = xToReimb().filter(t => t.by === p).map(t => t.id), sum = xToReimb().filter(t => t.by === p).reduce((s, t) => s + (+t.amount || 0), 0);
     const box = (document.querySelector(`[data-xrbox="${CSS.escape(p)}"]`) || {}).value || '';
     if (!await ask(`Mark AED ${aed(sum)} as paid back to ${p}${box ? ' from cash box ' + box : ' by bank / other'}?`, 'Reimbursed')) return;
     try { X.d = await server('expReimburse', ids, box, X.pin); keep('exp.cache', X.d); toast('Reimbursed to ' + p); xReimb(); } catch (er) { toast(errText(er)); }
@@ -7006,7 +7052,7 @@ $('exp').addEventListener('click', async e => {
   if (D.xedit) return xNew(null, X.d.txns.find(t => t.id === D.xedit));
   if ('xback' in D) { X.f = null; const rt = X.returnTo; X.returnTo = null; return xGo(rt || 'home'); }
   if (D.xcancel) {
-    const t = X.d.txns.find(x => x.id === D.xcancel);
+    const t = X.d.txns.find(x => x.id === D.xcancel); if (!t) { toast('This entry is no longer in the list – refresh and try again'); return; }
     const reason = prompt(`Cancel ${t.voucher}? The voucher number is kept and marked Cancelled.\n\nWrite the reason:`);
     if (reason == null) return; if (!reason.trim()) { toast('Write the reason to cancel'); return; }
     try { X.d = await server('expCancel', t.id, reason, X.pin); keep('exp.cache', X.d); toast(t.voucher + ' cancelled'); xGo('list'); } catch (er) { toast(errText(er)); }
@@ -7021,8 +7067,8 @@ $('exp').addEventListener('click', async e => {
     if (!amt) { toast('Enter the amount first'); return; }
     const each = Math.floor(amt / n * 100) / 100; (sp.length ? sp : X.f.splits).forEach((x, i, a) => { x.amount = (i === a.length - 1 ? xr2(amt - each * (a.length - 1)) : each).toFixed(2); });
     xForm(); return; }
-  if (b.id === 'x-savebtn') xSave();
-});
+  if (b.id === 'x-savebtn') return xSave();
+}
 $('exp').addEventListener('input', e => {
   const t = e.target;
   if ('xwknote' in t.dataset && X.siteCode && X.wkMon) { keep(xWkNoteKey(X.siteCode, X.wkMon), t.value); return; }
@@ -7323,7 +7369,7 @@ window.XPUSH_LOG=[];window.xPushLog=function(m){try{XPUSH_LOG.push(new Date().to
 OneSignalDeferred.push(async function(OneSignal){try{await OneSignal.init({appId:'4f20169d-1365-467f-9a03-de44ccb38633',serviceWorkerPath:'OneSignalSDKWorker.js',serviceWorkerParam:{scope:'/'},notifyButton:{enable:false},promptOptions:{autoPrompt:false}});window.XPUSH=OneSignal;xPushLog('ready');
 try{OneSignal.User.PushSubscription.addEventListener('change',function(e){var c=e&&e.current||{};xPushLog('sub change: optedIn='+c.optedIn+' token='+(c.token?'yes':'no')+' id='+(c.id?String(c.id).slice(0,8):'-'));});}catch(e){}
 try{OneSignal.Notifications.addEventListener('permissionChange',function(p){xPushLog('permission: '+p);});}catch(e){}
-if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612031452';
+if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612041156';
 (function(){var hadSW='serviceWorker' in navigator&&navigator.serviceWorker.controller,re=false;
 if('serviceWorker' in navigator){navigator.serviceWorker.register('OneSignalSDKWorker.js');
  navigator.serviceWorker.addEventListener('controllerchange',function(){if(hadSW&&!re){re=true;location.reload();}});}
