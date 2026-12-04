@@ -2487,7 +2487,7 @@ function openExp(){
   xLoad();
 }
 /* screens xGo can draw by itself (lists and pages). Forms and detail screens are left alone when fresh data arrives. */
-const XVIEWS = new Set(['home', 'list', 'appr', 'count', 'adv', 'reimb', 'cost', 'budget', 'veh', 'bank', 'chq', 'docs', 'sites', 'new', 'site', 'supp', 'suppd', 'pnl', 'pnld', 'letters', 'ltrd', 'ltrnew', 'brec', 'srec', 'miss', 'sum', 'paysch', 'weekly', 'mrs', 'mrd', 'vos', 'vod', 'sns', 'snd', 'dxs', 'dxd', 'pht', 'acct']);
+const XVIEWS = new Set(['home', 'list', 'appr', 'count', 'adv', 'reimb', 'cost', 'budget', 'veh', 'bank', 'chq', 'docs', 'sites', 'new', 'site', 'supp', 'suppd', 'pnl', 'pnld', 'letters', 'ltrd', 'ltrnew', 'brec', 'srec', 'miss', 'sum', 'paysch', 'weekly', 'mrs', 'mrd', 'vos', 'vod', 'sns', 'snd', 'dxs', 'dxd', 'pht', 'acct', 'dlv']);
 const XPROJ = new Set(['sites', 'site', 'sitef', 'actf', 'paysch', 'weekly', 'mrs', 'mrd', 'mrf', 'vos', 'vod', 'vof', 'sns', 'snd', 'snf', 'pht']);
 function xLoad(){
   return server('expAll', X.pin).then(d => { X.d = d; keep('exp.cache', d); xPushReady();
@@ -2526,7 +2526,7 @@ function xGo(v){
   else if (v === 'count') xCount(); else if (v === 'adv') xAdv(); else if (v === 'reimb') xReimb();
   else if (v === 'cost') xCost(); else if (v === 'budget') xBudget(); else if (v === 'veh') xVeh();
   else if (v === 'bank') { if (was !== 'bank' && was !== 'detail' && was !== 'chqd') X.bankSel = ''; xBank(); } else if (v === 'chq') xChq();
-  else if (v === 'docs') xDocs(); else if (v === 'sites') xSites(); else if (v === 'new') xNewMenu(); else if (v === 'site') xSitePage(X.siteCode); else if (v === 'paysch') xPaySch(X.siteCode); else if (v === 'weekly') xWeekly(X.siteCode); else if (v === 'mrs') xMrList(); else if (v === 'mrd') xMrDetail(X.mrId); else if (v === 'vos') xVoList(); else if (v === 'vod') xVoDetail(X.voId); else if (v === 'sns') xSnList(); else if (v === 'snd') xSnDetail(X.snId); else if (v === 'dxs') xDxList(); else if (v === 'dxd') xDxDetail(X.dxId); else if (v === 'pht') xPhList(); else if (v === 'acct') xAcct();
+  else if (v === 'docs') xDocs(); else if (v === 'sites') xSites(); else if (v === 'new') xNewMenu(); else if (v === 'site') xSitePage(X.siteCode); else if (v === 'paysch') xPaySch(X.siteCode); else if (v === 'weekly') xWeekly(X.siteCode); else if (v === 'mrs') xMrList(); else if (v === 'mrd') xMrDetail(X.mrId); else if (v === 'vos') xVoList(); else if (v === 'vod') xVoDetail(X.voId); else if (v === 'sns') xSnList(); else if (v === 'snd') xSnDetail(X.snId); else if (v === 'dxs') xDxList(); else if (v === 'dxd') xDxDetail(X.dxId); else if (v === 'pht') xPhList(); else if (v === 'acct') xAcct(); else if (v === 'dlv') xDlv();
   else if (v === 'supp') xSupp(); else if (v === 'suppd') xSuppDetail(X.suppName); else if (v === 'pnl') xPnl(); else if (v === 'pnld') xPnlSite(X.pnlSite);
   else if (v === 'letters') xLetters(); else if (v === 'ltrd') xLtrDetail(X.ltrId); else if (v === 'ltrnew') xLtrMenu(); else if (v === 'brec') xBankRec(); else if (v === 'srec') xSuppRec();
   else if (v === 'miss') xMiss(); else if (v === 'sum') { if (was !== 'sum') { X.sum = {}; X.sumDate = today(); } xSum(); }
@@ -2777,6 +2777,7 @@ function xHome(){
           tile('data-x="sum"', '--i-file', 'Daily summary', 'Today at a glance · WhatsApp'),
           tile('data-x="pnl"', '--i-grid', 'Site P&L', 'Income − costs = profit, per site'),
           tile('data-xcostall', '--i-grid', 'Site costs', 'Cost vs budget for all sites'),
+          (() => { const M = xDlvMatch(); return tile('data-x="dlv"', '--i-check', 'Bill vs delivery', M.notBilled.length || M.noDel.length ? [M.notBilled.length ? M.notBilled.length + ' delivered, no bill' : '', M.noDel.length ? M.noDel.length + ' billed, no delivery' : ''].filter(Boolean).join(' · ') : 'All matched (60 days)'); })(),
           tile('data-x="veh"', '--i-pin', 'Vehicle costs', 'Fuel, repairs, cost per km')]) : '');
     })()}
     ${xSeesAll() && Object.keys(d.balances).length > 1 ? `<div class="x-sec">All cash boxes</div><div class="x-boxes">${Object.keys(d.balances).map(k =>
@@ -3642,6 +3643,8 @@ function xAlerts(){
   }
   const mrAp = xCanApprove() ? xMrs().filter(m => m.status === 'Requested') : [], mrLate = xMrs().filter(m => xMrLate(m) && (xSeesAll() || m.by === me));
   if (mrAp.length) a.push({ mrs: 'appr', lvl: mrAp.some(m => xAge(m.date) >= 2) ? 'bad' : '', t: `${mrAp.length} material request${mrAp.length > 1 ? 's' : ''} to approve`, s: mrAp.slice(0, 3).map(m => m.site + ' ' + xMrSum(m).slice(0, 40)).join(' · ') });
+  if (xSeesAll()) { const M = xDlvMatch(), nb = M.notBilled.filter(x => xDaysBetween(x.date, t0) >= 14);
+    if (nb.length) a.push({ go: 'dlv', lvl: nb.some(x => xDaysBetween(x.date, t0) >= 30) ? 'bad' : '', t: `${nb.length} deliver${nb.length > 1 ? 'ies' : 'y'} with no bill for 2+ weeks`, s: [...new Set(nb.map(x => (x.party || '?') + ' → ' + x.site))].slice(0, 3).join(' · ') }); }
   if (xSeesAll()) { const B = xBudState(), over = B.filter(x => x.pct >= 100), near = B.filter(x => x.pct >= 80 && x.pct < 100);
     if (over.length) a.push({ cost: 1, lvl: 'bad', t: `${over.length} site${over.length > 1 ? 's' : ''} over budget`, s: over.slice(0, 3).map(x => x.site + ' ' + x.pct + '% (+AED ' + aed(x.g - x.b) + ')').join(' · ') });
     if (near.length) a.push({ cost: 1, t: `${near.length} site${near.length > 1 ? 's' : ''} near the budget`, s: near.slice(0, 3).map(x => x.site + ' ' + x.pct + '% · AED ' + aed(x.b - x.g) + ' left').join(' · ') }); }
@@ -4660,7 +4663,7 @@ const xDaysBetween = (a, b) => Math.round((new Date(String(b).slice(0, 10)) - ne
 /* deliveries written in the Daily Site Reports (materials received) for one site, each marked billed / not billed */
 function xDeliveries(site, days){
   const from = (() => { const d = new Date(today() + 'T12:00'); d.setDate(d.getDate() - (days || 60)); return d.toISOString().slice(0, 10); })();
-  const exps = X.d.txns.filter(t => t.type === 'EXPENSE' && xLiveTx(t) && (t.alloc === site || (t.splits || []).some(s => s.site === site)));
+  const exps = X.d.txns.filter(t => (t.type === 'EXPENSE' || t.type === 'BILL') && !t.onAcct && xLiveTx(t) && (t.alloc === site || (t.splits || []).some(s => s.site === site)));
   const out = [];
   xAllReports().forEach(r => { if (normSite(r.site) !== site || r.date < from) return;
     (r.rec || []).forEach(m => { if (!String(m.desc || '').trim()) return;
@@ -4668,9 +4671,38 @@ function xDeliveries(site, days){
       out.push({ date: r.date, desc: m.desc, qty: m.qty, party: m.party, bill }); }); });
   return out.sort((a, b) => b.date.localeCompare(a.date));
 }
+/* BILL vs DELIVERY (all sites, last 60 days): deliveries in the Daily Site Reports with no bill / payment from that supplier,
+   and material bills / payments with no delivery from that supplier in the reports (45 days before to 5 days after the bill) */
+const XDLV_CAT = /Material|Scaffold|Plant|Transport/i;
+function xDlvMatch(){
+  const codes = new Set(X.d.sites.map(s => s.code)), from = (() => { const d = new Date(today() + 'T12:00'); d.setDate(d.getDate() - 60); return d.toISOString().slice(0, 10); })();
+  const notBilled = []; codes.forEach(c => xDeliveries(c, 60).filter(x => !x.bill).forEach(x => notBilled.push(Object.assign({ site: c }, x))));
+  const R = xAllReports(), noDel = [];
+  X.d.txns.filter(t => /^(EXPENSE|BILL)$/.test(t.type) && !t.onAcct && xLiveTx(t) && String(t.party || '').trim() && XDLV_CAT.test(t.cat || '') && t.date >= from).forEach(t => {
+    const sites = ((t.splits || []).length ? t.splits.map(s => s.site) : [t.alloc]).filter(s => codes.has(s)); if (!sites.length) return;
+    const got = R.some(r => sites.includes(normSite(r.site)) && (r.rec || []).some(m => String(m.desc || '').trim() && xSameParty(m.party, t.party)) && (d => d >= -5 && d <= 45)(xDaysBetween(r.date, t.date)));
+    if (!got) noDel.push(t); });
+  return { notBilled: notBilled.sort((a, b) => a.date.localeCompare(b.date)), noDel: noDel.sort((a, b) => b.date.localeCompare(a.date)) };
+}
+function xDlv(){
+  const M = xDlvMatch(), age = d => xDaysBetween(d, today());
+  const by = {}; M.notBilled.forEach(x => { const k = (x.party || 'Supplier not written') + '|' + x.site; (by[k] = by[k] || []).push(x); });
+  xMain().innerHTML = `<div class="x-stats"><div><b class="${M.notBilled.length ? 'neg' : ''}">${M.notBilled.length}</b><small>Delivered, no bill</small></div><div><b class="${M.noDel.length ? 'neg' : ''}">${M.noDel.length}</b><small>Billed, no delivery</small></div><div><b>60</b><small>days checked</small></div></div>
+    <div class="x-sec">Delivered – no bill yet</div>
+    ${Object.keys(by).length ? `<div class="x-list">${Object.keys(by).sort().map(k => { const [p, s] = k.split('|'), L = by[k], old = Math.max(...L.map(x => age(x.date)));
+      return `<div class="x-it" style="cursor:default;flex-wrap:wrap"><span class="ic ${old >= 30 ? '' : 'in'}">${L.length}</span><span class="t"><b>${esc(p)} → ${esc(s)}</b>
+        <small>${L.slice(0, 5).map(x => dmy(x.date) + ': ' + esc(x.qty || '') + ' ' + esc(x.desc)).join('<br>')}${L.length > 5 ? '<br>+ ' + (L.length - 5) + ' more' : ''}</small></span><span class="a ${old >= 30 ? 'out' : ''}" style="font-size:12px">${old} day${old === 1 ? '' : 's'}</span></div>`; }).join('')}</div>`
+      : '<div class="empty" style="padding:14px">Every delivery in the site reports has a bill or payment from that supplier.</div>'}
+    <p class="hint">Ask the supplier for the bill, then enter it (New → A supplier bill). If the supplier name in the site report is different from the bill, they cannot match – write the same name in both.</p>
+    <div class="x-sec">Billed – no delivery in the site reports</div>
+    ${M.noDel.length ? `<div class="x-list">${M.noDel.map(t => `<button class="x-it" data-xopen="${esc(t.id)}"><span class="t"><b>${esc(t.party)} · ${esc((t.splits || []).length ? t.splits.map(s => s.site).join(', ') : t.alloc)}</b><small>${esc(t.voucher || '')} · ${dmy(t.date)} · ${esc(t.cat || '')}${t.item ? ' · ' + esc(t.item) : ''}</small></span><span class="a out">${aed(t.amount)}</span></button>`).join('')}</div>`
+      : '<div class="empty" style="padding:14px">Every material bill has a matching delivery in the site reports.</div>'}
+    <p class="hint">Check the material really came to site. If it did, add it to that day’s site report under Materials received, with the supplier name.</p>
+    <div class="x-save"><div><button class="btn sec" data-xback="home">Back</button></div></div>`;
+}
 /* expense form: what the Daily Site Reports say this supplier delivered to this site */
 function xDeliveryCheck(f){
-  if (f.type !== 'EXPENSE' || !f.alloc || !String(f.party || '').trim() || !/Material|Scaffold|Plant|Transport/i.test(f.cat || 'Materials')) return '';
+  if (!/^(EXPENSE|BILL)$/.test(f.type) || f.onAcct || !f.alloc || !String(f.party || '').trim() || !/Material|Scaffold|Plant|Transport/i.test(f.cat || 'Materials')) return '';
   const site = f.alloc; if (!X.d.sites.some(s => s.code === site)) return '';
   const list = [];
   xAllReports().forEach(r => { if (normSite(r.site) !== site) return; const dd = xDaysBetween(r.date, f.date || today());
@@ -7747,7 +7779,7 @@ window.XPUSH_LOG=[];window.xPushLog=function(m){try{XPUSH_LOG.push(new Date().to
 OneSignalDeferred.push(async function(OneSignal){try{await OneSignal.init({appId:'4f20169d-1365-467f-9a03-de44ccb38633',serviceWorkerPath:'OneSignalSDKWorker.js',serviceWorkerParam:{scope:'/'},notifyButton:{enable:false},promptOptions:{autoPrompt:false}});window.XPUSH=OneSignal;xPushLog('ready');
 try{OneSignal.User.PushSubscription.addEventListener('change',function(e){var c=e&&e.current||{};xPushLog('sub change: optedIn='+c.optedIn+' token='+(c.token?'yes':'no')+' id='+(c.id?String(c.id).slice(0,8):'-'));});}catch(e){}
 try{OneSignal.Notifications.addEventListener('permissionChange',function(p){xPushLog('permission: '+p);});}catch(e){}
-if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612041510';
+if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612041513';
 (function(){var hadSW='serviceWorker' in navigator&&navigator.serviceWorker.controller,re=false;
 if('serviceWorker' in navigator){navigator.serviceWorker.register('OneSignalSDKWorker.js');
  navigator.serviceWorker.addEventListener('controllerchange',function(){if(hadSW&&!re){re=true;location.reload();}});}
