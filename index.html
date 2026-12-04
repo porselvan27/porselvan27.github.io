@@ -2914,7 +2914,7 @@ function xAdv(){
       <div class="x-list" style="margin-top:10px">${all.map(p => `<button class="x-it" data-xadv="${esc(xKey(p.n))}"><span class="ic ${(p.pending || 0) > 0.5 ? '' : 'in'}">${esc(p.n.slice(0, 2).toUpperCase())}</span>
         <span class="t"><b>${esc(p.n)}</b><small>${p.sal ? 'Salary ' + aed(p.sal) : 'Salary not set'}${p.advBal > 0 ? ' · advance ' + aed(p.advBal) : ''}</small></span>
         <span class="a ${(p.pending || 0) > 0.5 ? 'out' : 'in'}">${p.pending == null ? '<small style="font-weight:500">set salary</small>' : p.pending > 0.5 ? aed(p.pending) + '<br><small style="font-weight:500">to pay</small>' : 'Paid up'}</span></button>`).join('') || '<div class="empty">No staff yet. Workers appear here from the Daily Site Reports, or when you pay a salary / advance with a staff name.</div>'}</div>
-      <div class="x-save"><div><button class="btn sec" data-xback="home">Back</button><button class="btn" data-xadvprint>Print advances</button></div></div>`;
+      <div class="x-save"><div><button class="btn sec" data-xback="home">Back</button>${xTplMgr() ? '<button class="btn" data-xstnew>+ New staff</button>' : ''}<button class="btn sec" data-xadvprint>Print advances</button></div></div>`;
     return;
   }
   if (sel) {
@@ -6749,6 +6749,9 @@ async function xClick(e, b){
   if (D.xptab) { X.projTab = D.xptab; return xSitePage(X.siteCode); }
   if (D.xboxv) { X.boxView = D.xboxv; return xHome(); }
   if (D.xstsave) { try { X.d = await server('expSaveStaff', { name: D.xstsave, salary: ($('xst-sal') || {}).value || '', from: ($('xst-from') || {}).value || '', open: ($('xst-open') || {}).value || '', openAdv: ($('xst-oadv') || {}).value || '', alias: ($('xst-alias') || {}).value || '', type: ($('xst-type') || {}).value || '' }, X.pin); keep('exp.cache', X.d); toast('Salary saved'); xAdv(); } catch (er) { toast(errText(er)); } return; }
+  if ('xstnew' in D) { const nm = (prompt('Name of the new staff member (full name)', '') || '').trim().replace(/\s+/g, ' '); if (!nm) return;
+    const ex = xStaffNames().find(n => xKey(n) === xKey(nm)); if (ex) { X.advSel = xKey(ex); xAdv(); toast(ex + ' is already in the list'); return; }
+    try { X.d = await server('expSaveStaff', { name: nm }, X.pin); keep('exp.cache', X.d); X.advSel = xKey(nm); xAdv(); toast(nm + ' added – now set the salary, start month and staff type below'); } catch (er) { toast(errText(er)); } return; }
   if (D.xstadj) { const nm = D.xstadj, mm = D.xstadjm, L = xStaffLedger(nm), a = Object.assign({}, L.adj), g = p => Math.max(0, num((($(p + mm)) || {}).value || 0));
     a[mm] = { abs: g('xsa-abs-'), ot: g('xsa-ot-'), ovh: g('xsa-ovh-') };
     try { X.d = await server('expSaveStaff', { name: nm, salary: L.sal || '', from: L.from, open: L.open || '', openAdv: L.openAdv || '', alias: L.alias, type: L.typeSet, adj: a }, X.pin); keep('exp.cache', X.d); toast(xMonName(mm) + ' saved'); xAdv(); } catch (er) { toast(errText(er)); } return; }
@@ -7554,7 +7557,7 @@ window.XPUSH_LOG=[];window.xPushLog=function(m){try{XPUSH_LOG.push(new Date().to
 OneSignalDeferred.push(async function(OneSignal){try{await OneSignal.init({appId:'4f20169d-1365-467f-9a03-de44ccb38633',serviceWorkerPath:'OneSignalSDKWorker.js',serviceWorkerParam:{scope:'/'},notifyButton:{enable:false},promptOptions:{autoPrompt:false}});window.XPUSH=OneSignal;xPushLog('ready');
 try{OneSignal.User.PushSubscription.addEventListener('change',function(e){var c=e&&e.current||{};xPushLog('sub change: optedIn='+c.optedIn+' token='+(c.token?'yes':'no')+' id='+(c.id?String(c.id).slice(0,8):'-'));});}catch(e){}
 try{OneSignal.Notifications.addEventListener('permissionChange',function(p){xPushLog('permission: '+p);});}catch(e){}
-if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612041405';
+if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612041410';
 (function(){var hadSW='serviceWorker' in navigator&&navigator.serviceWorker.controller,re=false;
 if('serviceWorker' in navigator){navigator.serviceWorker.register('OneSignalSDKWorker.js');
  navigator.serviceWorker.addEventListener('controllerchange',function(){if(hadSW&&!re){re=true;location.reload();}});}
