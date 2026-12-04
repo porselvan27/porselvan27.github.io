@@ -2512,7 +2512,7 @@ const xr2 = v => Math.round(toNum(v) * 100) / 100;
 const xIsAdmin = () => X.d && X.d.user.role === 'Admin';
 const xChqOk = () => !!(X.d && X.d.user && (X.d.user.role === 'Admin' || X.d.user.chq));   // admin + cheque users (Settings: chequeUsers)
 const xSeesAll = () => X.d && /Admin|Approver|Viewer/.test(X.d.user.role);
-const xCanAdd = () => X.d && X.d.user.role !== 'Viewer' && X.d.user.role !== 'Approver';
+const xCanAdd = () => X.d && X.d.user.role !== 'Viewer' && (X.d.user.role !== 'Approver' || !!X.d.user.box);   // the MD adds cash entries once a cash box is linked to him
 const xCanBill = () => X.d && /Admin|Approver/.test(X.d.user.role);        // supplier bills, suppliers list
 /* the entrance animation plays only when a NEW screen opens – never when the same screen redraws (typing, ticking, chips) */
 const xMain = () => { const el = $('x-main'), v = X.view + '|' + (X.siteCode || '') + '|' + (X.projTab || '');
@@ -2788,6 +2788,10 @@ function xHome(){
       <b><span>AED</span>${aed(b.bal)}</b>
       <div class="x-row"><div><i>Opening</i>${aed(b.opening)}</div><div><i>Received</i>+${aed(b.in)}</div><div><i>Spent (cash)</i>−${aed(b.out)}</div></div></div>
     ${xSeesAll() && (d.boxes || []).length ? `<div class="x-chips" style="margin:8px 0 6px;flex-wrap:nowrap;overflow-x:auto">${d.boxes.map(n => `<button type="button" class="${n === box ? 'on' : ''}" data-xboxv="${esc(n)}" style="white-space:nowrap">${esc(n)} · ${aed((d.balances[n] || { bal: 0 }).bal)}</button>`).join('')}${xTplMgr() ? '<button type="button" data-xboxadd style="white-space:nowrap">+ Add cash box</button>' : ''}</div>` : ''}
+    ${xIsAdmin() && box && (d.users || []).length ? (() => { const who = d.users.filter(u => u.box === box).map(u => u.name);
+      return `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:13px;margin:0 0 8px"><span style="flex:1 1 160px">${who.length ? 'Cash box <b>' + esc(box) + '</b> is used by ' + esc(who.join(', ')) : '<b style="color:var(--danger)">Cash box ' + esc(box) + ' is not linked to anyone</b>'}</span>
+        <select id="x-boxlink" aria-label="Person who uses cash box ${esc(box)}" style="flex:1 1 150px;margin:0"><option value="">Link to a person…</option>${d.users.map(u => `<option value="${esc(u.name)}">${esc(u.name)} · ${esc(u.role)}${u.box ? ' (now ' + esc(u.box) + ')' : ''}</option>`).join('')}</select>
+        <button class="btn sec" data-xboxlink="${esc(box)}">Link</button></div>`; })() : ''}
     ${b.bal < 0 ? `<div class="x-warn">This cash box is negative by AED ${aed(-b.bal)}. Record the cash received, or ask the MD for cash.</div>` : ''}
     ${d.txns.filter(t => t.type === 'TRANSFER' && t.status === 'Waiting confirmation' && t.toBox === box).map(t => `
       <div class="x-hand"><div><b>${esc(t.box)} sent you AED ${aed(t.amount)}</b><small>${esc(t.voucher)} · ${dmy(t.date)}${t.remarks ? ' · ' + esc(t.remarks) : ''}</small></div>
@@ -7158,7 +7162,10 @@ async function xClick(e, b){
   if ('xboxadd' in D) { const name = prompt('Cash box name – the person who holds the cash (e.g. Ajmal)', ''); if (!name || !name.trim()) return;
     const op = prompt('Opening balance today (AED) – cash they hold now', '0'); if (op === null) return;
     try { X.d = await server('expSaveBox', { name: name.trim(), opening: op, date: today() }, X.pin); keep('exp.cache', X.d); X.boxView = name.trim(); xHome();
-      toast('Cash box ' + name.trim() + ' added. Give ' + name.trim() + ' a PIN in the Users tab with this cash box.'); } catch (er) { toast(errText(er)); } return; }
+      toast('Cash box ' + name.trim() + ' added – now link it to the person (under the cash boxes).'); } catch (er) { toast(errText(er)); } return; }
+  if (D.xboxlink) { const nm = ($('x-boxlink') || {}).value; if (!nm) { toast('Choose the person first'); return; }
+    if (!await ask(`Link cash box ${D.xboxlink} to ${nm}?\n\n${nm} will see this cash box and record its cash (expenses, cash received, handovers).`, 'Link')) return;
+    try { X.d = await server('expLinkBox', D.xboxlink, nm, X.pin); keep('exp.cache', X.d); X.boxView = D.xboxlink; xHome(); toast(`Cash box ${D.xboxlink} linked to ${nm} – ${nm} signs out and in again (or taps refresh) to see it`); } catch (er) { toast(errText(er)); } return; }
   if (D.xcl) { const code = X.siteCode, act = D.xcl;
     if (act === 'new' && !confirm('Make a new link? The old link stops working – send the new link to the client.')) return;
     if (act === 'off' && !confirm('Turn off the link? The client cannot open it until you turn it on again.')) return;
@@ -7963,7 +7970,7 @@ window.XPUSH_LOG=[];window.xPushLog=function(m){try{XPUSH_LOG.push(new Date().to
 OneSignalDeferred.push(async function(OneSignal){try{await OneSignal.init({appId:'4f20169d-1365-467f-9a03-de44ccb38633',serviceWorkerPath:'OneSignalSDKWorker.js',serviceWorkerParam:{scope:'/'},notifyButton:{enable:false},promptOptions:{autoPrompt:false}});window.XPUSH=OneSignal;xPushLog('ready');
 try{OneSignal.User.PushSubscription.addEventListener('change',function(e){var c=e&&e.current||{};xPushLog('sub change: optedIn='+c.optedIn+' token='+(c.token?'yes':'no')+' id='+(c.id?String(c.id).slice(0,8):'-'));});}catch(e){}
 try{OneSignal.Notifications.addEventListener('permissionChange',function(p){xPushLog('permission: '+p);});}catch(e){}
-if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612041948';
+if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612042025';
 (function(){var hadSW='serviceWorker' in navigator&&navigator.serviceWorker.controller,re=false;
 if('serviceWorker' in navigator){navigator.serviceWorker.register('OneSignalSDKWorker.js');
  navigator.serviceWorker.addEventListener('controllerchange',function(){if(hadSW&&!re){re=true;location.reload();}});}
