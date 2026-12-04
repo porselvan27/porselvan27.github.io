@@ -2552,6 +2552,7 @@ const XNT = [['appr', 'Entries waiting for my approval', 'MD / admin'], ['rej', 
   ['mr', 'Material requests (new ones to approve, mine approved / rejected)', ''],
   ['chq', 'Cheques due – 3 days and 1 day before, on the day, and while not cleared', 'all'],
   ['docs', 'Documents about to expire – licence, insurance, visa, Mulkiya, permits…', 'all'],
+  ['bud', 'Budget – a site passes 80 % or goes over its budget', 'all'],
   ['dsr', 'Site report missing – 6 pm reminder when a working site has no report today', ''],
   ['summary', 'Morning summary at 7 am – only on days with something to do', '']];
 function xAcct(){
@@ -3389,7 +3390,7 @@ function xForm(){
    <datalist id="x-items">${d.items.map(i => `<option value="${esc(i)}">`).join('')}</datalist>
    <datalist id="x-parties">${d.parties.map(p => `<option value="${esc(p.name)}">`).join('')}</datalist>
    <datalist id="x-staff">${d.staff.map(p => `<option value="${esc(p)}">`).join('')}</datalist>
-   ${out || bl ? '<div id="x-dn" style="margin-bottom:10px"></div>' : ''}<div id="x-dup"></div><div id="x-next"></div>
+   ${out || bl ? '<div id="x-dn" style="margin-bottom:10px"></div>' : ''}<div id="x-dup"></div><div id="x-bud"></div><div id="x-next"></div>
    <p class="x-ferr" id="x-ferr"></p></div>
    <div class="x-save"><div><button class="btn sec" data-xback>Cancel</button><button class="btn ok" id="x-savebtn">${f.id ? 'Save changes' : bl ? 'Save bill' : out ? 'Save expense' : tr ? 'Send handover' : rc ? 'Save recovery' : cr ? 'Save receipt' : bk ? 'Save bank entry' : 'Save cash received'}</button></div></div>`;
   xRc(); xLive(); xLineSum(); xSplitSum();
@@ -3426,6 +3427,7 @@ function xLive(){
   if ($('x-md')) $('x-md').innerHTML = '';
   if ($('x-next')) $('x-next').innerHTML = xWhatHappens(f);
   xSplitSum();
+  if ($('x-bud')) { clearTimeout(X._bud); X._bud = setTimeout(() => { if ($('x-bud') && X.f) $('x-bud').innerHTML = xBudHtml(X.f); }, 300); }
   if ($('x-dup')) { clearTimeout(X._dup); X._dup = setTimeout(() => { if ($('x-dup') && X.f) $('x-dup').innerHTML = xDupHtml(X.f); }, 300); }
   if ($('x-dn')) { clearTimeout(X._dn); X._dn = setTimeout(() => { if ($('x-dn') && X.f) $('x-dn').innerHTML = xDeliveryCheck(X.f); }, 250); }
   if ($('x-norc')) { const box = $('x-norc'), free = xNoRcptCat(f.cat), need = amt > s.receiptLimit && !f.receipts.some(p => p.id || p.uploading) && !free;
@@ -3455,6 +3457,19 @@ function xDupFind(f){
     if (why) out.push({ t, why });
   });
   return out.slice(0, 5);
+}
+/* expense / bill form (admin, MD, viewer): the site's budget after this entry – total and the category budget */
+function xBudHtml(f){
+  if (!xSeesAll() || !/^(EXPENSE|BILL)$/.test(f.type) || f.onAcct || !(xr2(f.amount) > 0)) return '';
+  const amt = f.vat ? xr2(f.amount / (1 + (X.d.settings.vatRate || 5) / 100)) : xr2(f.amount);
+  const parts = f.splitOn ? (f.splits || []).filter(x => x.site).map(x => ({ site: x.site, amt: xr2(x.amount) * amt / xr2(f.amount) })) : f.alloc ? [{ site: f.alloc, amt }] : [];
+  const C = xCosts(''), L = [];
+  parts.forEach(p => { const bud = xSiteBudget(p.site); if (!bud.total && !(bud.cats || {})[f.cat]) return; const c = C[p.site] || { total: 0, cats: {} };
+    if (bud.total) { const lab = xLabour(p.site, ''), g = xr2(c.total + (lab && lab.rated ? lab.cost : 0)), after = xr2(g + p.amt), pct = Math.round(after / bud.total * 100);
+      if (pct >= 80) L.push(`<b>${esc(p.site)}</b>: after this ${pct}% of the budget is used` + (after > bud.total ? ` – <b>over by AED ${aed(after - bud.total)}</b>` : ` – AED ${aed(bud.total - after)} left`)); }
+    const cb = +((bud.cats || {})[f.cat]) || 0; if (cb) { const ca = xr2((c.cats[f.cat] || 0) + p.amt);
+      if (ca >= cb * 0.8) L.push(`<b>${esc(p.site)} · ${esc(f.cat)}</b>: ${Math.round(ca / cb * 100)}% of the category budget AED ${aed(cb)}` + (ca > cb ? ` – over by AED ${aed(ca - cb)}` : '')); } });
+  return L.length ? `<div class="x-warn" style="background:#fef7e0;color:#8a5a00;padding:10px 12px;border-radius:12px;margin-bottom:10px">💰 <b>Budget</b><br>${L.join('<br>')}</div>` : '';
 }
 function xDupHtml(f){
   const d = xDupFind(f); if (!d.length) return '';
@@ -3548,6 +3563,14 @@ function xMissing(){
   return X.d.txns.filter(t => xReal(t) && t.type === 'EXPENSE' && !/Cancelled|Rejected/.test(t.status) && t.amount > lim && !(t.receipts || []).some(p => p && p.id) && !xNoRcptCat(t.cat) && (xSeesAll() || t.by === me))
     .sort((a, b) => a.date.localeCompare(b.date));
 }
+/* budget use per site (expenses excl. VAT + rated company labour) – only sites with a budget, not completed */
+function xBudState(){
+  if (!xSeesAll()) return [];
+  const C = xCosts(''), ov = X.d.settings.overheads || [];
+  return X.d.sites.filter(s => s.status !== 'Completed' && !ov.includes(s.code)).map(s => { const b = xSiteBudget(s.code).total; if (!b) return null;
+    const lab = xLabour(s.code, ''), g = xr2(((C[s.code] || {}).total || 0) + (lab && lab.rated ? lab.cost : 0)); return { site: s.code, b, g, pct: Math.round(g / b * 100) }; })
+    .filter(Boolean).sort((a, b) => b.pct - a.pct);
+}
 function xAlerts(){
   const d = X.d, a = [], box = xBox(), t0 = today(), me = d.user.name;
   if (xCanApprove()) { const p = xPending(); if (p.length) { const old = Math.max(...p.map(t => xAge(t.date)));
@@ -3571,6 +3594,9 @@ function xAlerts(){
   }
   const mrAp = xCanApprove() ? xMrs().filter(m => m.status === 'Requested') : [], mrLate = xMrs().filter(m => xMrLate(m) && (xSeesAll() || m.by === me));
   if (mrAp.length) a.push({ mrs: 'appr', lvl: mrAp.some(m => xAge(m.date) >= 2) ? 'bad' : '', t: `${mrAp.length} material request${mrAp.length > 1 ? 's' : ''} to approve`, s: mrAp.slice(0, 3).map(m => m.site + ' ' + xMrSum(m).slice(0, 40)).join(' · ') });
+  if (xSeesAll()) { const B = xBudState(), over = B.filter(x => x.pct >= 100), near = B.filter(x => x.pct >= 80 && x.pct < 100);
+    if (over.length) a.push({ cost: 1, lvl: 'bad', t: `${over.length} site${over.length > 1 ? 's' : ''} over budget`, s: over.slice(0, 3).map(x => x.site + ' ' + x.pct + '% (+AED ' + aed(x.g - x.b) + ')').join(' · ') });
+    if (near.length) a.push({ cost: 1, t: `${near.length} site${near.length > 1 ? 's' : ''} near the budget`, s: near.slice(0, 3).map(x => x.site + ' ' + x.pct + '% · AED ' + aed(x.b - x.g) + ' left').join(' · ') }); }
   if (xSeesAll()) { const A = xDxs().filter(x => x.status === 'Active'), ex = A.filter(x => xDxLeft(x) < 0), so = A.filter(x => xDxLeft(x) >= 0 && xDxLeft(x) <= x.remind);
     if (ex.length) a.push({ dxs: 1, lvl: 'bad', t: `${ex.length} document${ex.length > 1 ? 's' : ''} expired`, s: ex.slice(0, 3).map(x => x.name + (x.owner ? ' – ' + x.owner : '') + ' (' + dmy(x.expiry) + ')').join(' · ') });
     if (so.length) a.push({ dxs: 1, lvl: so.some(x => xDxLeft(x) <= 7) ? 'bad' : '', t: `${so.length} document${so.length > 1 ? 's' : ''} to renew soon`, s: so.slice(0, 3).map(x => x.name + (x.owner ? ' – ' + x.owner : '') + ' ' + xDxWhen(x)).join(' · ') }); }
@@ -3603,7 +3629,7 @@ function xMyDay(){
   </div></div>`;
 }
 const xAlertsHtml = () => { const a = xAlerts(); return a.length ? `<div class="x-sec">Reminders</div><div class="x-al">${a.map(x =>
-  `<button class="${x.lvl || ''}" ${x.dxs ? 'data-xdxs' : x.sns != null ? `data-xsns="${esc(x.sns)}"` : x.mrs ? `data-xmrs="${x.mrs}"` : x.go ? `data-x="${x.go}"` : `data-xfs="${esc(x.fs)}"`}><b>${esc(x.t)}</b><small>${esc(x.s)}</small></button>`).join('')}</div>` : ''; };
+  `<button class="${x.lvl || ''}" ${x.cost ? 'data-xcostall' : x.dxs ? 'data-xdxs' : x.sns != null ? `data-xsns="${esc(x.sns)}"` : x.mrs ? `data-xmrs="${x.mrs}"` : x.go ? `data-x="${x.go}"` : `data-xfs="${esc(x.fs)}"`}><b>${esc(x.t)}</b><small>${esc(x.s)}</small></button>`).join('')}</div>` : ''; };
 function xMiss(){
   const list = xMissing(), me = X.d.user.name;
   xMain().innerHTML = `<div class="x-tot"><span>${list.length} without receipt photo</span><span style="color:var(--danger)">AED ${aed(xSumAmt(list))}</span></div>
@@ -7669,7 +7695,7 @@ window.XPUSH_LOG=[];window.xPushLog=function(m){try{XPUSH_LOG.push(new Date().to
 OneSignalDeferred.push(async function(OneSignal){try{await OneSignal.init({appId:'4f20169d-1365-467f-9a03-de44ccb38633',serviceWorkerPath:'OneSignalSDKWorker.js',serviceWorkerParam:{scope:'/'},notifyButton:{enable:false},promptOptions:{autoPrompt:false}});window.XPUSH=OneSignal;xPushLog('ready');
 try{OneSignal.User.PushSubscription.addEventListener('change',function(e){var c=e&&e.current||{};xPushLog('sub change: optedIn='+c.optedIn+' token='+(c.token?'yes':'no')+' id='+(c.id?String(c.id).slice(0,8):'-'));});}catch(e){}
 try{OneSignal.Notifications.addEventListener('permissionChange',function(p){xPushLog('permission: '+p);});}catch(e){}
-if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612041501';
+if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612041506';
 (function(){var hadSW='serviceWorker' in navigator&&navigator.serviceWorker.controller,re=false;
 if('serviceWorker' in navigator){navigator.serviceWorker.register('OneSignalSDKWorker.js');
  navigator.serviceWorker.addEventListener('controllerchange',function(){if(hadSW&&!re){re=true;location.reload();}});}
