@@ -901,7 +901,7 @@ button:active{transform:scale(.97)}
     <div><label for="s-in">Reporting time</label><input id="s-in"></div>
     <div><label for="s-out">Leaving time</label><input id="s-out"></div>
   </div><div class="body" style="padding-top:0">
-    <label for="s-mats">Stock materials – one per line, unit after a bar, e.g. CEMENT | BAGS</label>
+    <label for="s-mats">Stock materials – one per line: name | unit | reorder level, e.g. CEMENT | BAGS | 20</label>
     <textarea id="s-mats" rows="10"></textarea>
     <p class="hint" id="store-hint"></p>
   </div></div>
@@ -947,6 +947,8 @@ const DEFAULT_UNITS = { 'CEMENT':'BAGS', 'STEEL':'TON', 'M SAND':'CUM', 'P SAND'
 const UNITS = ['BAGS','TON','KG','CUM','M³','SQM','NOS','LTR','RMT','BUNDLE','ROLL','SHEET'];
 const unitOf = m => { m = String(m || '').trim().toUpperCase(); const u = (settings.units || {})[m];
   return u != null ? u : DEFAULT_UNITS[m] != null ? DEFAULT_UNITS[m] : /BLOCK|BRICK/.test(m) ? 'NOS' : ''; };
+/* reorder level: warn when a site's closing stock falls below it (settings.mins {material: number}, 0 = no alert) */
+const minOf = m => +((settings.mins || {})[String(m || '').trim().toUpperCase()]) || 0;
 const GAS = !!(window.google && google.script && google.script.run);
 const API = 'https:/' + '/script.google.com/macros/s/AKfycbw99qf6indI_6ic6bpVi7FBK_9qWKI0JSwzHRYGWAZ31le_02OZWlyY8m1uuPi2kHbC/exec';
 const ONLINE = GAS || location.protocol === 'https:';
@@ -1259,8 +1261,9 @@ function renderSec(sec){
 function dsrWarn(){
   const sw = $('stk-warn'), cw = $('co-warn'); if (!sw || !cw || !cur) return;
   const neg = (cur.stk || []).filter(s => s.mat && closing(s) !== '' && +closing(s) < 0);
-  sw.className = 'dsr-warn' + (neg.length ? ' bad' : '');
-  sw.innerHTML = neg.map(s => `⚠ <b>${esc(s.mat)}</b>: issued ${num(s.issue)} but only ${+(num(s.open) + num(s.recd)).toFixed(3)} on site (opening + received). Check the figure.`).join('<br>');
+  const low = (cur.stk || []).filter(s => s.mat && closing(s) !== '' && +closing(s) >= 0 && +closing(s) < minOf(s.mat));
+  sw.className = 'dsr-warn' + (neg.length ? ' bad' : low.length ? ' ot' : '');
+  sw.innerHTML = low.map(s => `📦 <b>${esc(s.mat)}</b>: only ${closing(s)} ${esc(s.unit || unitOf(s.mat))} left – below the reorder level ${minOf(s.mat)}. Order more.`).concat(neg.map(s => `⚠ <b>${esc(s.mat)}</b>: issued ${num(s.issue)} but only ${+(num(s.open) + num(s.recd)).toFixed(3)} on site (opening + received). Check the figure.`)).join('<br>');
   const hi = (cur.co || []).filter(x => x.v === 2 && !isOff(x) && num(x.ot) > 6);
   cw.className = 'dsr-warn' + (hi.length ? ' ot' : '');
   cw.innerHTML = hi.map(x => `⏱ <b>${esc(x.name || x.trade || 'Worker')}</b>: ${num(x.ot)} h overtime is a lot (over 6 h). Check it is right.`).join('<br>');
@@ -1669,6 +1672,7 @@ document.addEventListener('input', e => {
     settings.mats = lines.map(p => p[0].trim());
     settings.units = Object.assign({}, settings.units || {});
     lines.forEach(p => { settings.units[p[0].trim().toUpperCase()] = (p[1] || '').trim().toUpperCase(); });
+    settings.mins = {}; lines.forEach(p => { const n = parseFloat(String(p[2] || '').replace(/,/g, '')); if (n > 0) settings.mins[p[0].trim().toUpperCase()] = n; });
   }
   if (smap[t.id] || t.id==='s-mats'){
     keep(KEY_S, settings);
@@ -1749,7 +1753,7 @@ function showTab(tab){
   if (tab==='saved') renderList();
   if (tab==='form'||tab==='saved') dsrMissBox();
   if (tab==='reg') renderReg();
-  if (tab==='settings'){ $('s-pin').value=pin; $('s-site').value=settings.site; $('s-eng').value=settings.eng; $('s-in').value=settings.tin; $('s-out').value=settings.tout; $('s-mats').value=settings.mats.map(m => { const u = unitOf(m); return u ? m + ' | ' + u : m; }).join('\n'); }
+  if (tab==='settings'){ $('s-pin').value=pin; $('s-site').value=settings.site; $('s-eng').value=settings.eng; $('s-in').value=settings.tin; $('s-out').value=settings.tout; $('s-mats').value=settings.mats.map(m => { const u = unitOf(m), n = minOf(m); return n ? m + ' | ' + u + ' | ' + n : u ? m + ' | ' + u : m; }).join('\n'); }
   scrollTo(0,0);
 }
 
@@ -2027,7 +2031,9 @@ function regOtAed(list){
 function regSmart(list, data){
   const otH = +list.reduce((s, r) => s + (r.co || []).reduce((a, x) => a + (x.v === 2 && !isOff(x) ? num(x.ot) : 0), 0), 0).toFixed(1);
   const neg = (data.bal || []).filter(b => typeof b[3] === 'number' && b[3] < 0);
-  const alertHTML = neg.length ? `<div class="kpi" style="background:#fdecea;color:#a93226"><b>${neg.length}</b><small>stock below zero: ${neg.slice(0, 4).map(b => esc(b[1]) + ' ' + esc(b[0]) + ' (' + b[3] + ')').join(', ')}${neg.length > 4 ? '…' : ''}</small></div>` : '';
+  const low = (data.bal || []).filter(b => typeof b[3] === 'number' && b[3] >= 0 && b[3] < minOf(b[1]));
+  const lowHTML = low.length ? `<div class="kpi" style="background:#fef7e0;color:#8a5a00"><b>${low.length}</b><small>low stock – order: ${low.slice(0, 4).map(b => esc(b[1]) + ' ' + esc(b[0]) + ' (' + b[3] + ' left, reorder at ' + minOf(b[1]) + ')').join(', ')}${low.length > 4 ? '…' : ''}</small></div>` : '';
+  const alertHTML = lowHTML + (neg.length ? `<div class="kpi" style="background:#fdecea;color:#a93226"><b>${neg.length}</b><small>stock below zero: ${neg.slice(0, 4).map(b => esc(b[1]) + ' ' + esc(b[0]) + ' (' + b[3] + ')').join(', ')}${neg.length > 4 ? '…' : ''}</small></div>` : '');
   return { otH, otAed: regOtAed(list), alertHTML };
 }
 function renderReg(){
@@ -7663,7 +7669,7 @@ window.XPUSH_LOG=[];window.xPushLog=function(m){try{XPUSH_LOG.push(new Date().to
 OneSignalDeferred.push(async function(OneSignal){try{await OneSignal.init({appId:'4f20169d-1365-467f-9a03-de44ccb38633',serviceWorkerPath:'OneSignalSDKWorker.js',serviceWorkerParam:{scope:'/'},notifyButton:{enable:false},promptOptions:{autoPrompt:false}});window.XPUSH=OneSignal;xPushLog('ready');
 try{OneSignal.User.PushSubscription.addEventListener('change',function(e){var c=e&&e.current||{};xPushLog('sub change: optedIn='+c.optedIn+' token='+(c.token?'yes':'no')+' id='+(c.id?String(c.id).slice(0,8):'-'));});}catch(e){}
 try{OneSignal.Notifications.addEventListener('permissionChange',function(p){xPushLog('permission: '+p);});}catch(e){}
-if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612041458';
+if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612041501';
 (function(){var hadSW='serviceWorker' in navigator&&navigator.serviceWorker.controller,re=false;
 if('serviceWorker' in navigator){navigator.serviceWorker.register('OneSignalSDKWorker.js');
  navigator.serviceWorker.addEventListener('controllerchange',function(){if(hadSW&&!re){re=true;location.reload();}});}
