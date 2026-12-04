@@ -3383,7 +3383,7 @@ function xForm(){
    <datalist id="x-items">${d.items.map(i => `<option value="${esc(i)}">`).join('')}</datalist>
    <datalist id="x-parties">${d.parties.map(p => `<option value="${esc(p.name)}">`).join('')}</datalist>
    <datalist id="x-staff">${d.staff.map(p => `<option value="${esc(p)}">`).join('')}</datalist>
-   ${out || bl ? '<div id="x-dn" style="margin-bottom:10px"></div>' : ''}<div id="x-next"></div>
+   ${out || bl ? '<div id="x-dn" style="margin-bottom:10px"></div>' : ''}<div id="x-dup"></div><div id="x-next"></div>
    <p class="x-ferr" id="x-ferr"></p></div>
    <div class="x-save"><div><button class="btn sec" data-xback>Cancel</button><button class="btn ok" id="x-savebtn">${f.id ? 'Save changes' : bl ? 'Save bill' : out ? 'Save expense' : tr ? 'Send handover' : rc ? 'Save recovery' : cr ? 'Save receipt' : bk ? 'Save bank entry' : 'Save cash received'}</button></div></div>`;
   xRc(); xLive(); xLineSum(); xSplitSum();
@@ -3420,6 +3420,7 @@ function xLive(){
   if ($('x-md')) $('x-md').innerHTML = '';
   if ($('x-next')) $('x-next').innerHTML = xWhatHappens(f);
   xSplitSum();
+  if ($('x-dup')) { clearTimeout(X._dup); X._dup = setTimeout(() => { if ($('x-dup') && X.f) $('x-dup').innerHTML = xDupHtml(X.f); }, 300); }
   if ($('x-dn')) { clearTimeout(X._dn); X._dn = setTimeout(() => { if ($('x-dn') && X.f) $('x-dn').innerHTML = xDeliveryCheck(X.f); }, 250); }
   if ($('x-norc')) { const box = $('x-norc'), free = xNoRcptCat(f.cat), need = amt > s.receiptLimit && !f.receipts.some(p => p.id || p.uploading) && !free;
     const state = need ? 'need' : free && !f.receipts.length ? 'free:' + f.cat : 'none';
@@ -3429,6 +3430,29 @@ function xLive(){
         : state !== 'none' ? `<p class="hint" style="margin:0">No receipt photo needed for ${esc(f.cat)}. A photo of the signed voucher or salary sheet is still good to add.</p>` : '';
     }
     if (!need) f.noRcpt = ''; }
+}
+/* DUPLICATE CHECK: an entry that looks like one already saved – same bill / reference / cheque no. from the same party (any date),
+   or the same amount to the same party (or same item) within 7 days. Shown while typing; asked once before saving. */
+function xDupFind(f){
+  const amt = xr2(f.amount), k = s => String(s || '').trim().toLowerCase(), rk = s => { const a = String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), n = a.replace(/\D/g, '').replace(/^0+/, ''); return n.length >= 3 ? n : a; };   // INV-00452 = inv 452
+  const who = k(f.party || f.staff), item = k(f.item), ref = rk(f.ref), chq = rk(f.chqNo), out = [];
+  if (!f.type || (!amt && !ref && !chq)) return out;
+  (X.d.txns || []).forEach(t => {
+    if (t.id === f.id || t.type !== f.type || /Cancelled|Rejected/.test(t.status || '')) return;
+    const tw = k(t.party || t.staff), same = who ? tw === who : (item && k(t.item) === item);
+    if (!same && !(chq && rk(t.chqNo) === chq)) return;
+    let why = '';
+    if (ref.length >= 3 && rk(t.ref) === ref) why = 'same ' + (f.type === 'BILL' ? 'bill / invoice' : 'reference') + ' no. ' + esc(f.ref);
+    else if (chq.length >= 3 && rk(t.chqNo) === chq && (!f.bank || !t.bank || f.bank === t.bank)) why = 'same cheque no. ' + esc(f.chqNo);
+    else if (same && amt && xr2(t.amount) === amt && f.date && t.date) { const n = Math.abs(xDaysBetween(t.date, f.date));
+      if (n <= 7) why = 'same amount AED ' + aed(amt) + (n ? ', ' + n + ' day' + (n > 1 ? 's' : '') + ' apart' : ', same date'); }
+    if (why) out.push({ t, why });
+  });
+  return out.slice(0, 5);
+}
+function xDupHtml(f){
+  const d = xDupFind(f); if (!d.length) return '';
+  return `<div class="x-warn" style="background:#fdecea;color:#a93226;padding:10px 12px;border-radius:12px;margin-bottom:10px"><b>⚠ Possible duplicate</b> – check this is not entered already:${d.map(x => `<br>• <b>${esc(x.t.voucher || '')}</b> ${dmy(x.t.date)} · ${esc(x.t.party || x.t.staff || x.t.item || '')} · AED ${aed(x.t.amount)} – ${x.why}`).join('')}</div>`;
 }
 async function xSave(){
   const f = X.f, btn = $('x-savebtn'), err = $('x-ferr');
@@ -3444,6 +3468,9 @@ async function xSave(){
   if (ahead > 366) { err.textContent = `The date ${dmy(f.date)} is more than a year ahead – check the year.`; return; }
   if (ahead > 30 && !await ask(`The date ${dmy(f.date)} is ${ahead} days in the future. Is that right?`, 'Yes, keep it')) return;
   if (big >= 100000 && !await ask(`The amount is AED ${aed(big)} (${aedWords(big)}). Is that right?`, 'Yes, it is right')) return;
+  if (!f.force) { const dup = xDupFind(f);
+    if (dup.length) { if (!await ask('This looks like an entry that is already saved:\n\n' + dup.map(x => '• ' + (x.t.voucher || '') + ' · ' + dmy(x.t.date) + ' · ' + (x.t.party || x.t.staff || x.t.item || '') + ' · AED ' + aed(x.t.amount) + ' – ' + x.why.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&')).join('\n') + '\n\nSave it anyway?', 'Save anyway')) { err.textContent = 'Not saved – possible duplicate of ' + dup[0].t.voucher + '.'; return; }
+      f.force = true; } }
   btn.disabled = true; btn.textContent = 'Saving…'; err.textContent = '';
   try {
     if (/^\d{4}-\d{2}$/.test(f.salMon || '') && (f.type === 'RECOVERY' || (f.staff && /salar|wage|advance/i.test(f.cat || '')))) f.item = xItemMonth(f);   // the month is kept in the item text
@@ -7636,7 +7663,7 @@ window.XPUSH_LOG=[];window.xPushLog=function(m){try{XPUSH_LOG.push(new Date().to
 OneSignalDeferred.push(async function(OneSignal){try{await OneSignal.init({appId:'4f20169d-1365-467f-9a03-de44ccb38633',serviceWorkerPath:'OneSignalSDKWorker.js',serviceWorkerParam:{scope:'/'},notifyButton:{enable:false},promptOptions:{autoPrompt:false}});window.XPUSH=OneSignal;xPushLog('ready');
 try{OneSignal.User.PushSubscription.addEventListener('change',function(e){var c=e&&e.current||{};xPushLog('sub change: optedIn='+c.optedIn+' token='+(c.token?'yes':'no')+' id='+(c.id?String(c.id).slice(0,8):'-'));});}catch(e){}
 try{OneSignal.Notifications.addEventListener('permissionChange',function(p){xPushLog('permission: '+p);});}catch(e){}
-if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612041455';
+if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612041458';
 (function(){var hadSW='serviceWorker' in navigator&&navigator.serviceWorker.controller,re=false;
 if('serviceWorker' in navigator){navigator.serviceWorker.register('OneSignalSDKWorker.js');
  navigator.serviceWorker.addEventListener('controllerchange',function(){if(hadSW&&!re){re=true;location.reload();}});}
