@@ -738,7 +738,7 @@ button:active{transform:scale(.97)}
 .crew-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px}.crew-all{min-height:42px;padding:8px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--navy);font-weight:700;cursor:pointer}
 .ma sup.ot,.ma-leg sup.ot{font-size:9px;color:#b45309;font-weight:800;margin-left:1px;vertical-align:super}
 .crew-pill{background:var(--band);color:var(--navy);border-radius:20px;padding:7px 12px;font-size:13px;font-weight:600}
-.st-tg{width:100%;min-height:42px;border-radius:12px;font-weight:700;cursor:pointer;border:1.5px solid}.st-tg.pr{background:#e6f4ea;border-color:#34a853;color:#137333}.st-tg.ab{background:#fdecea;border-color:#d93025;color:#a93226}.st-tg.ho{background:#e8f0fe;border-color:#1a73e8;color:#1a5fb4}.crew-all[data-hol].on{background:#e8f0fe;border-color:#1a73e8;color:#1a5fb4}td.hol{background:#e8f0fe;color:#1a5fb4;font-weight:700}
+.st-tg{width:100%;min-height:42px;border-radius:12px;font-weight:700;cursor:pointer;border:1.5px solid}.st-tg.pr{background:#e6f4ea;border-color:#34a853;color:#137333}.st-tg.ab{background:#fdecea;border-color:#d93025;color:#a93226}.st-tg.ho{background:#e8f0fe;border-color:#1a73e8;color:#1a5fb4}.hol-sw{width:100%;margin-top:12px;min-height:46px;border-radius:12px;border:1.5px dashed #1a73e8;background:transparent;color:#1a5fb4;font-weight:700;cursor:pointer}.hol-sw.on{border-style:solid;background:#e8f0fe}.hol-note{display:none}body.dsr-hol .hol-note{display:block}body.dsr-hol #c-sub,body.dsr-hol #c-work{display:none}.crew-all[data-hol].on{background:#e8f0fe;border-color:#1a73e8;color:#1a5fb4}td.hol{background:#e8f0fe;color:#1a5fb4;font-weight:700}
 .ot-box{display:flex;gap:6px;align-items:center}.ot-box input{width:64px;min-width:0;text-align:center}.ot-c{min-height:40px;min-width:42px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--navy);font-weight:700;cursor:pointer}.ot-c.on{background:var(--blue);border-color:var(--blue);color:#fff}
 </style>
 </head>
@@ -807,7 +807,9 @@ button:active{transform:scale(.97)}
     <div><label for="f-eng">Name of engineer</label><input id="f-eng"></div>
     <div><label for="f-in">Time of reporting to site</label><input id="f-in"></div>
     <div><label for="f-out">Time of leaving site</label><input id="f-out"></div>
-  </div></div>
+  </div>
+    <button type="button" class="hol-sw" data-hol>☀ Site holiday – no work today</button>
+    <p class="hint hol-note">Site holiday: no work on site today. Our workers are on <b>paid holiday</b>. Sub-contractors and work done are not needed – you can still enter <b>materials received / sent</b>, stock and photos.</p></div></div>
 
   <div class="card" id="c-sub"><h2>2 · SUB-CONTRACTOR WORKERS <span class="tot" id="t-sub"></span></h2><div class="body">
     <p class="hint dsr-why">How many men each sub-contractor sent today.</p>
@@ -1255,8 +1257,9 @@ function totals(){
   const [a,b] = t(cur.sub), [c,d] = t(cur.co);
   $('t-sub').textContent = `Skilled ${a} · Unskilled ${b}`;
   $('t-co').textContent  = coSum(cur.co);
-  { const w = cur.co.filter(x => x.v===2 && (String(x.name||'').trim() || String(x.trade||'').trim())), pr = w.filter(x => !isOff(x)), oh = pr.reduce((s, x) => s + num(x.ot), 0), allH = w.length && w.every(x => x.status === 'Holiday');
-    const hb = document.querySelector('[data-hol]'); if (hb) { hb.classList.toggle('on', !!allH); hb.textContent = allH ? '☀ Site holiday – ON' : '☀ Site holiday'; }
+  { const w = cur.co.filter(x => x.v===2 && (String(x.name||'').trim() || String(x.trade||'').trim())), pr = w.filter(x => !isOff(x)), oh = pr.reduce((s, x) => s + num(x.ot), 0), allH = !!cur.holiday;
+    document.body.classList.toggle('dsr-hol', allH);
+    document.querySelectorAll('[data-hol]').forEach(b => { b.classList.toggle('on', allH); b.textContent = allH ? '☀ Site holiday – ON (tap to switch off)' : b.classList.contains('hol-sw') ? '☀ Site holiday – no work today' : '☀ Site holiday'; });
     const el = $('t-crew'); if (el) el.textContent = `Present ${pr.length} of ${w.length}${oh ? ' · OT ' + (+oh.toFixed(1)) + ' h' : ''}`; }
 }
 
@@ -1676,9 +1679,14 @@ document.addEventListener('click', async e => {
   if ('wback' in d) { renderReg(); return; }
   if (d.wren) { const nn = prompt('New name for ' + d.wren + '\n(type an existing name to join the two names into one)', d.wren); if (!nn || !nn.trim() || nn.trim() === d.wren) return; await wNamesDo('renameWorker', d.wren, nn); return; }
   if (d.wdel) { if (!await ask('Delete ' + d.wdel + ' from every saved report? Their attendance and overtime in those reports is removed. This cannot be undone.', 'Delete')) return; await wNamesDo('deleteWorker', d.wdel); return; }
-  if ('hol' in d) { const w = cur.co.filter(x => x.v === 2 && (String(x.name||'').trim() || String(x.trade||'').trim())); if (!w.length) { toast('Add the workers first'); return; }
-    const on = !w.every(x => x.status === 'Holiday'); w.forEach(x => { x.status = on ? 'Holiday' : 'Present'; if (on) x.ot = ''; coCount(x); });
-    renderSec('co'); totals(); dirty = true; dsrRefresh(); toast(on ? 'Site holiday – every worker is on paid holiday today' : 'Site holiday off – workers present'); return; }
+  if ('hol' in d) { const on = !cur.holiday, w = cur.co.filter(x => x.v === 2 && (String(x.name||'').trim() || String(x.trade||'').trim()));
+    if (on) { const subMen = (cur.sub || []).some(x => num(x.skilled) + num(x.unskilled) > 0 || String(x.name || '').trim()), wk = (cur.work || []).some(x => String(x.text || '').trim());
+      if ((subMen || wk) && !await ask('Site holiday removes today\'s ' + [subMen ? 'sub-contractor men' : '', wk ? 'work done lines' : ''].filter(Boolean).join(' and ') + '. Continue?', 'Yes, site holiday')) return;
+      cur.sub = [{ tin: cur.tin, tout: cur.tout }]; cur.work = [{}]; }
+    cur.holiday = on || undefined;
+    w.forEach(x => { x.status = on ? 'Holiday' : 'Present'; if (on) x.ot = ''; coCount(x); });
+    ['sub', 'co', 'work'].forEach(renderSec); totals(); dirty = true; dsrRefresh();
+    toast(on ? 'Site holiday – no work today. Workers on paid holiday. You can still enter materials received.' : 'Site holiday off'); return; }
   if (d.cst != null || d.cot || 'allp' in d) {
     if (d.cst != null) { const x = cur.co[+d.cst]; x.status = x.status === 'Absent' ? 'Holiday' : x.status === 'Holiday' ? 'Present' : 'Absent'; if (isOff(x)) x.ot = ''; coCount(x); }   // Present → Absent → Holiday → Present
     else if (d.cot) { const [i, h] = d.cot.split(':'); const x = cur.co[+i]; x.ot = +x.ot === +h ? '' : h; }
@@ -1729,7 +1737,7 @@ function renderList(){
   $('list').innerHTML = items.length ? items.map(r => {
     const men = [...(r.sub || []), ...(r.co || [])].reduce((s,x)=>s+num(x.skilled)+num(x.unskilled),0);
     const w = (r.work || []).map(x=>x.text).filter(Boolean)[0] || '';
-    return `<div class="item"><div class="t"><b>${fmtDate(r.date)}</b> · ${esc(r.site)}<br><small>${men} manpower${(r.photos||[]).length ? ' · ' + r.photos.length + ' photos' : ''}${w?' · '+esc(w.slice(0,60)):''}</small></div>
+    return `<div class="item"><div class="t"><b>${fmtDate(r.date)}</b> · ${esc(r.site)}<br><small>${r.holiday ? '☀ Site holiday · ' : ''}${men} manpower${(r.photos||[]).length ? ' · ' + r.photos.length + ' photos' : ''}${w?' · '+esc(w.slice(0,60)):''}</small></div>
       <button class="btn sec" data-open="${r.id}">Open</button><button class="btn danger" data-rm="${r.id}" aria-label="Delete report">✕</button></div>`;
   }).join('') : '<div class="item"><small>No saved reports yet. Fill in the Report tab and tap Save.</small></div>';
 }
@@ -2203,7 +2211,7 @@ function sheetHTML(r, logoRow, links){
   <tr><td colspan="8" class="sec">STOCK POSITION</td></tr>
   <tr><th></th><th>MATERIALS</th><th>UNIT</th><th>OPENING STOCK</th><th>RECEIVED</th><th>ISSUE FOR THE DAY</th><th colspan="2">CLOSING STOCK</th></tr>
   ${r.stk.map((s,i) => `<tr><td class="c">${i+1}</td><td>${esc(s.mat)}</td><td class="c">${esc(s.unit)}</td><td class="c">${esc(s.open)}</td><td class="c">${esc(s.recd)}</td><td class="c">${esc(s.issue)}</td><td colspan="2" class="c">${esc(closing(s))}</td></tr>`).join('')}
-  <tr><td colspan="8" class="sec">WORK SUMMARY DETAILS</td></tr>
+  <tr><td colspan="8" class="sec">WORK SUMMARY DETAILS</td></tr>${r.holiday ? '<tr><td colspan="8" class="c" style="font-weight:700">SITE HOLIDAY – NO WORK ON SITE TODAY</td></tr>' : ''}
   ${pad(r.work.filter(w => w.text), 4).map((w,i) => `<tr><td class="c">${i+1}</td><td colspan="7">${esc(w.text).replace(/\n/g,'<br>')}</td></tr>`).join('')}
   ${photoRows(r, links)}
   <tr><td colspan="5"></td><td colspan="3" class="sign">SIGNATURE OF ENGINEER</td></tr>
@@ -2240,7 +2248,7 @@ function printHTML(r){
   const stockBody = stock.length ? '<table><tr><th>Material</th><th>Unit</th><th class="n">Opening</th><th class="n">Received</th><th class="n">Issued</th><th class="n">Closing</th></tr>' +
     stock.map(s => `<tr><td>${esc(s.mat)}</td><td>${esc(s.unit)}</td><td class="n">${esc(s.open)}</td><td class="n">${esc(s.recd)}</td><td class="n">${esc(s.issue)}</td><td class="n close">${closing(s)}</td></tr>`).join('') + '</table>' : none;
   const work = r.work.filter(w => w.text);
-  const workBody = work.length ? '<ol>' + work.map(w => `<li>${esc(w.text).replace(/\n/g, '<br>')}</li>`).join('') + '</ol>' : none;
+  const workBody = r.holiday ? '<p><b>Site holiday – no work on site today.</b></p>' : work.length ? '<ol>' + work.map(w => `<li>${esc(w.text).replace(/\n/g, '<br>')}</li>`).join('') + '</ol>' : none;
   const photos = (r.photos || []).filter(p => p.id || p.src);
   const photoBody = '<div class="p-photos">' + photos.map(p => {
     const src = esc(thumb(p, 1000));
@@ -2336,6 +2344,7 @@ $('b-wa').addEventListener('click', () => {
   const st = cur.stk.filter(s => closing(s) !== '');
   if (st.length){ L.push('*Stock position* (open / recd / issue / close)'); st.forEach(s => L.push(`- ${s.mat}${s.unit ? ' (' + s.unit + ')' : ''}: ${num(s.open)} / ${num(s.recd)} / ${num(s.issue)} / ${closing(s)}`)); L.push(''); }
   const w = cur.work.filter(x => x.text);
+  if (cur.holiday) L.push('*☀ SITE HOLIDAY – no work on site today*', '');
   if (w.length){ L.push('*Work summary*'); w.forEach((x,i) => L.push(`${i+1}. ${x.text}`)); }
   const ph = (cur.photos || []).filter(p => p.id);
   if (ph.length){ L.push('', '*Site photos*'); ph.forEach((p,i) => L.push(`${i+1}. ${p.cap ? p.cap + ': ' : ''}${viewUrl(p)}`)); }
@@ -7545,7 +7554,7 @@ window.XPUSH_LOG=[];window.xPushLog=function(m){try{XPUSH_LOG.push(new Date().to
 OneSignalDeferred.push(async function(OneSignal){try{await OneSignal.init({appId:'4f20169d-1365-467f-9a03-de44ccb38633',serviceWorkerPath:'OneSignalSDKWorker.js',serviceWorkerParam:{scope:'/'},notifyButton:{enable:false},promptOptions:{autoPrompt:false}});window.XPUSH=OneSignal;xPushLog('ready');
 try{OneSignal.User.PushSubscription.addEventListener('change',function(e){var c=e&&e.current||{};xPushLog('sub change: optedIn='+c.optedIn+' token='+(c.token?'yes':'no')+' id='+(c.id?String(c.id).slice(0,8):'-'));});}catch(e){}
 try{OneSignal.Notifications.addEventListener('permissionChange',function(p){xPushLog('permission: '+p);});}catch(e){}
-if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612041400';
+if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612041405';
 (function(){var hadSW='serviceWorker' in navigator&&navigator.serviceWorker.controller,re=false;
 if('serviceWorker' in navigator){navigator.serviceWorker.register('OneSignalSDKWorker.js');
  navigator.serviceWorker.addEventListener('controllerchange',function(){if(hadSW&&!re){re=true;location.reload();}});}
