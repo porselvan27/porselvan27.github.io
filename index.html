@@ -2908,6 +2908,53 @@ const xStaffNames = () => { const n = {}; (X.d.staff || []).forEach(s => { if (s
   (typeof reports !== 'undefined' ? reports : []).forEach(r => (r.co || []).forEach(x => { const nm = String(x.name || '').trim(); if (x.v === 2 && nm && !n[xKey(nm)] && !linked.has(xKey(nm))) n[xKey(nm)] = nm; }));   // workers from the site reports
   return Object.values(n).sort((a, b) => a.localeCompare(b)); };
 const xMonName = m => new Date(m + '-15T12:00').toLocaleDateString('en-GB', { month: 'short', year: 'numeric' });
+/* MONTHLY SALARY SHEET: every staff member for one month – earned, advance cut, paid, still to pay (from the staff ledger) */
+function xSalRows(m){
+  const N = {}; xStaffNames().concat((X.d.staffInfo || []).filter(s => +s.salary > 0).map(s => s.name)).forEach(n => { if (n && !N[xKey(n)]) N[xKey(n)] = n; });   // + everyone with a salary set
+  return Object.values(N).map(n => { const L = xStaffLedger(n), r = L.rows.find(x => x.m === m); if (!L.sal || !r || !(r.basic || r.paid || r.ded)) return null;
+    return { n, type: L.type === 'Site' ? 'Site' : 'Office', sal: L.sal, nd: r.nd != null ? r.nd : 30, abs: r.abs || 0, leave: r.leave || 0, otH: r.otH || 0, ot: r.ot || 0, total: r.total, ded: r.ded || 0, paid: r.paid || 0, bal: r.bal }; })
+    .filter(Boolean).sort((a, b) => a.type.localeCompare(b.type) || a.n.localeCompare(b.n));
+}
+const XSALH = ['Name', 'Type', 'Monthly salary', 'Days', 'Absent', 'Absent cut', 'OT hours', 'OT amount', 'Earned', 'Advance cut', 'Paid', 'To pay'];
+const xSalCells = r => [r.n, r.type, r.sal, r.nd, r.abs, r.leave, r.otH, r.ot, r.total, r.ded, r.paid, r.bal];
+const xSalTot = R => ['TOTAL (' + R.length + ' staff)', '', R.reduce((s, r) => s + r.sal, 0), '', R.reduce((s, r) => s + r.abs, 0), R.reduce((s, r) => s + r.leave, 0), +R.reduce((s, r) => s + r.otH, 0).toFixed(1), R.reduce((s, r) => s + r.ot, 0), R.reduce((s, r) => s + r.total, 0), R.reduce((s, r) => s + r.ded, 0), R.reduce((s, r) => s + r.paid, 0), R.reduce((s, r) => s + r.bal, 0)].map(v => typeof v === 'number' ? xr2(v) : v);
+function xSalSheet(){
+  const m = X.salMon || xPrevMon(today().slice(0, 7)), R = xSalRows(m), T = xSalTot(R), opts = [];
+  for (let k = today().slice(0, 7), i = 0; i < 18; i++, k = xPrevMon(k)) opts.push(k);
+  const money = new Set([2, 5, 7, 8, 9, 10, 11]), cell = (v, i) => money.has(i) ? aed(v) : esc(String(v));
+  xMain().innerHTML = `<div class="x-filt" style="grid-template-columns:1fr"><select id="xsal-mon" aria-label="Salary month">${opts.map(k => `<option value="${k}"${k === m ? ' selected' : ''}>${xMonName(k)}${k === today().slice(0, 7) ? ' (so far)' : ''}</option>`).join('')}</select></div>
+    <div class="x-stats"><div><b>${aed(T[8])}</b><small>Earned</small></div><div><b>${aed(T[10] + T[9])}</b><small>Paid / cut</small></div><div><b class="${T[11] > 0.5 ? 'neg' : ''}">${aed(T[11])}</b><small>Still to pay</small></div></div>
+    <div class="card" style="margin-top:10px"><div class="body" style="padding:6px 8px;overflow-x:auto"><table class="x-tbl" style="width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap">
+      <tr>${XSALH.map((h, i) => `<th style="text-align:${i > 1 ? 'right' : 'left'};padding:4px 6px;border-bottom:1px solid var(--line)">${h}</th>`).join('')}</tr>
+      ${R.map(r => `<tr>${xSalCells(r).map((v, i) => `<td style="text-align:${i > 1 ? 'right' : 'left'};padding:4px 6px;border-bottom:1px solid var(--line)${i === 11 && r.bal > 0.5 ? ';color:var(--danger);font-weight:700' : ''}">${cell(v, i)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="12" style="padding:12px">No salaries for ${xMonName(m)}. Set the monthly salary in each staff account.</td></tr>`}
+      ${R.length ? `<tr style="font-weight:700">${T.map((v, i) => `<td style="text-align:${i > 1 ? 'right' : 'left'};padding:6px">${v === '' ? '' : cell(v, i)}</td>`).join('')}</tr>` : ''}</table></div></div>
+    <p class="hint">Absent day = salary ÷ 30 · overtime hour = salary ÷ 30 ÷ 8. Site labour attendance comes from the Daily Site Reports; office staff get the full month unless days are changed in their account. Tap a name in Staff accounts to change a month.</p>
+    <div class="x-save"><div><button class="btn sec" data-x="adv">Back</button><button class="btn sec" data-xsalxls${R.length ? '' : ' disabled'}>Excel</button><button class="btn" data-xsalprint${R.length ? '' : ' disabled'}>Print / WhatsApp</button></div></div>`;
+}
+function xSalPrint(){
+  const m = X.salMon || xPrevMon(today().slice(0, 7)), R = xSalRows(m), T = xSalTot(R), money = new Set([2, 5, 7, 8, 9, 10, 11]);
+  // compact for A4: name + type in one cell, absent days + cut and overtime hours + amount together
+  const P = 'padding:1.2mm 1.3mm', td = (v, n) => `<td${n ? ' class="n"' : ''} style="${P}">${v}</td>`;
+  const line = (c, tot) => td(esc(String(c[0])) + (c[1] ? '<br><small style="color:#5d6a7e">' + c[1] + '</small>' : ''), 0) + td(c[2] === '' ? '' : aed(c[2]), 1) + td(esc(String(c[3])), 1)
+    + td(c[4] ? c[4] + ' d<br><small>−' + aed(c[5]) + '</small>' : '–', 1) + td(c[6] ? c[6] + ' h<br><small>+' + aed(c[7]) + '</small>' : '–', 1)
+    + td(aed(c[8]), 1) + td(c[9] ? aed(c[9]) : '–', 1) + td(c[10] ? aed(c[10]) : '–', 1) + td('<b>' + aed(c[11]) + '</b>', 1) + `<td style="${P};min-width:20mm"></td>`;
+  lhPrint('SALARY SHEET · ' + xMonName(m).toUpperCase(), [['Month', xMonName(m) + (m === today().slice(0, 7) ? ' (so far)' : '')], ['Staff', String(R.length)], ['Still to pay', 'AED ' + aed(T[11])]],
+    `<table class="lh-tb" style="font-size:8.2pt;width:100%"><tr>${['Name', 'Salary', 'Days', 'Absent', 'Overtime', 'Earned', 'Adv. cut', 'Paid', 'To pay', 'Signature'].map((h, i) => `<th${i && i < 9 ? ' class="n"' : ''} style="${P}">${h}</th>`).join('')}</tr>
+      ${R.map(r => `<tr>${line(xSalCells(r))}</tr>`).join('')}
+      <tr style="font-weight:700">${line(T)}</tr></table>
+    ${lhTot([['Earned this month', aed(T[8])], ['Advance cut from salary', '(' + aed(T[9]) + ')', 'neg'], ['Salary already paid', '(' + aed(T[10]) + ')', 'neg'], ['Still to pay', 'AED ' + aed(T[11]), 'grand']])}
+    <p class="lh-note">Absent day = salary ÷ 30. Overtime hour = salary ÷ 30 ÷ 8. Site labour attendance from the Daily Site Reports.</p>
+    ${lhSig([['Prepared by', X.d.user.name], ['Checked by', ''], ['Approved by (MD)', '']])}`);
+}
+function xSalXls(){
+  const m = X.salMon || xPrevMon(today().slice(0, 7)), R = xSalRows(m), T = xSalTot(R);
+  const row = (c, b) => `<tr>${c.map((v, i) => `<td${b ? ' style="font-weight:bold"' : ''}${i > 1 && typeof v === 'number' ? ' x:num' : ''}>${esc(String(v))}</td>`).join('')}</tr>`;
+  const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8"><style>td,th{border:.5pt solid #000;font:10pt Arial;padding:3px}th{background:#d9e1f2}</style></head><body><table>
+    <tr><td colspan="12" style="font:bold 14pt Arial">AL TARWI BUILDING CONTRACTING – SALARY SHEET ${esc(xMonName(m).toUpperCase())}</td></tr>
+    <tr>${XSALH.map(h => `<th>${h}</th>`).join('')}</tr>${R.map(r => row(xSalCells(r))).join('')}${row(T, true)}</table></body></html>`;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel' }));
+  a.download = 'Salary sheet ' + m + '.xls'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+}
 function xAdv(){
   const list = xAdvances(), sel = X.advSel ? list.find(p => xKey(p.name) === X.advSel) || { name: (xStaffNames().find(n => xKey(n) === X.advSel) || X.advSel), given: 0, back: 0, due: 0, lines: [] } : null;
   const due = list.filter(p => p.due > 0);
@@ -2976,6 +3023,7 @@ function xAdv(){
         <span class="t"><b>${esc(p.n)}</b><small>${p.sal ? 'Salary ' + aed(p.sal) : 'Salary not set'}${p.advBal > 0 ? ' · advance ' + aed(p.advBal) : ''}</small></span>
         <span class="a ${(p.pending || 0) > 0.5 ? 'out' : 'in'}">${p.pending == null ? '<small style="font-weight:500">set salary</small>' : p.pending > 0.5 ? aed(p.pending) + '<br><small style="font-weight:500">to pay</small>' : 'Paid up'}</span></button>`).join('') || '<div class="empty">No staff yet. Workers appear here from the Daily Site Reports, or when you pay a salary / advance with a staff name.</div>'}</div>
       <div class="x-save"><div><button class="btn sec" data-xback="home">Back</button>${xTplMgr() ? '<button class="btn" data-xstnew>+ New staff</button>' : ''}<button class="btn sec" data-xadvprint>Print advances</button></div></div>`;
+    if (xSeesAll() || xTplMgr()) xMain().insertAdjacentHTML('afterbegin', '<button class="btn" style="width:100%;margin-bottom:10px" data-xsalsheet="">📋 Monthly salary sheet – all staff</button>');
     return;
   }
   if (sel) {
@@ -7355,6 +7403,9 @@ async function xClick(e, b){
   if ('xadvback' in D) { X.advSel = ''; xAdv(); return; }
   if ('xadvprint' in D) return xAdvPrint();
   if (D.xststmt) return xStaffStmtPrint(D.xststmt);
+  if (D.xsalsheet != null) { X.view = 'adv'; xSalSheet(); scrollTo(0, 0); return; }
+  if ('xsalprint' in D) return xSalPrint();
+  if ('xsalxls' in D) return xSalXls();
   if (D.xrecover) { const mm = D.xrecm ? ($('xst-mon') || {}).value || '' : ''; X.preStaff = D.xrecover; if (mm) X.preRec = { salMon: mm, item: 'Advance cut ' + xMonName(mm) + ' – ' + D.xrecover }; X.advSel = ''; return xNew('RECOVERY'); }
   if (D.xreimb) {
     const p = D.xreimb, ids = xToReimb().filter(t => t.by === p).map(t => t.id), sum = xToReimb().filter(t => t.by === p).reduce((s, t) => s + (+t.amount || 0), 0);
@@ -7502,6 +7553,7 @@ $('exp').addEventListener('input', e => {
 /* auto link: picking a known supplier fills its usual category, site and TRN */
 $('exp').addEventListener('change', e => {
   const t = e.target;
+  if (t.id === 'xsal-mon') { X.salMon = t.value; xSalSheet(); return; }
   if ('xpick' in t.dataset && X.f && X.view === 'form') {            // picked from the supplier / subcontractor list
     X.f.party = t.value; if (xSupplierFill(X.f)) toast('Filled from the last bill of ' + X.f.party);
     if (!X.f.party) X.f.onAcct = false; xForm(); return; }
@@ -7695,7 +7747,7 @@ window.XPUSH_LOG=[];window.xPushLog=function(m){try{XPUSH_LOG.push(new Date().to
 OneSignalDeferred.push(async function(OneSignal){try{await OneSignal.init({appId:'4f20169d-1365-467f-9a03-de44ccb38633',serviceWorkerPath:'OneSignalSDKWorker.js',serviceWorkerParam:{scope:'/'},notifyButton:{enable:false},promptOptions:{autoPrompt:false}});window.XPUSH=OneSignal;xPushLog('ready');
 try{OneSignal.User.PushSubscription.addEventListener('change',function(e){var c=e&&e.current||{};xPushLog('sub change: optedIn='+c.optedIn+' token='+(c.token?'yes':'no')+' id='+(c.id?String(c.id).slice(0,8):'-'));});}catch(e){}
 try{OneSignal.Notifications.addEventListener('permissionChange',function(p){xPushLog('permission: '+p);});}catch(e){}
-if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612041506';
+if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612041510';
 (function(){var hadSW='serviceWorker' in navigator&&navigator.serviceWorker.controller,re=false;
 if('serviceWorker' in navigator){navigator.serviceWorker.register('OneSignalSDKWorker.js');
  navigator.serviceWorker.addEventListener('controllerchange',function(){if(hadSW&&!re){re=true;location.reload();}});}
