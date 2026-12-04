@@ -2831,7 +2831,7 @@ function xStaffLedger(name){
   const day = sal / 30, hour = sal / 30 / 8 * XOT_MULT;                     // UAE rule: basic ÷ 30 days ÷ 8 hours × rate
   const first = type === 'Site' ? Object.keys(A).filter(d => !start || d >= start).sort()[0] || '' : '', dNow = Math.min(30, +today().slice(8, 10));
   const rows = months.map(x => { const v = M[x] || { paid: 0, adv: 0, ded: 0, cash: 0, list: [] }, z = att[x] || { abs: 0, otH: 0, rAbs: 0, rOt: 0 }, on = sal && (!info.from || x >= info.from), a = adj[x] || {};
-    const d1 = first && first.slice(0, 7) === x ? Math.min(30, +first.slice(8, 10)) : 1, d2 = x === t0 ? dNow : 30, nd = Math.max(0, d2 - d1 + 1);   // days of salary in this month
+    const d1 = first && first.slice(0, 7) === x ? Math.min(30, +first.slice(8, 10)) : 1, d2 = x === t0 ? dNow : 30, seen = type !== 'Site' || Object.keys(A).some(d => d.slice(0, 7) === x) || !!adj[x], nd = seen ? Math.max(0, d2 - d1 + 1) : 0;   // site labour: no site report this month = not working, no salary   // days of salary in this month
     const basic = on ? (nd >= 30 ? sal : xr2(day * nd)) : 0, leave = on ? xr2(day * z.abs) : 0, cur = xr2(basic - leave), ot = on ? xr2(hour * z.otH) : 0, total = xr2(cur + ot);
     return { m: x, nd, basic, abs: z.abs, rAbs: z.rAbs, rOt: +z.rOt.toFixed(1), aAbs: +a.abs || 0, aOt: +a.ot || 0, aOvh: +a.ovh || 0, leave, cur, otH: +z.otH.toFixed(1), ot, total, list: v.list,
       adv: xr2(v.adv), ded: xr2(v.ded), cash: xr2(v.cash), paid: xr2(v.paid), bal: xr2(total - v.ded - v.paid), due: basic }; });
@@ -2881,7 +2881,7 @@ function xAdv(){
               <span style="flex:1;text-align:right">${r.basic ? aed(r.total) : '–'}</span><span style="flex:1;text-align:right">${aed(paidAll)}</span><b style="flex:1;text-align:right" class="${r.bal > 0.5 ? 'neg' : ''}">${r.basic ? aed(r.bal) : '–'}</b></summary>
             <div style="padding:2px 0 10px">${src}${r.basic ? ln(r.nd < 30 ? 'Salary for ' + fmtD(r.nd) + (now ? ' so far' : '') + ' (÷ 30 × ' + r.nd + ')' : 'Monthly salary', aed(r.basic)) + (r.abs ? ln('Absent ' + fmtD(r.abs) + ' (not paid)', '−' + aed(r.leave)) : '') + (r.otH ? ln('Overtime ' + r.otH + ' h', '+' + aed(r.ot)) : '')
                 + ln('<b>Earned this month</b>', aed(r.total)) + (r.ded ? ln('Advance cut from salary', '−' + aed(r.ded)) : '') + (r.paid ? ln('Salary paid', '−' + aed(r.paid)) : '') + ln('<b>Still to pay</b>', aed(r.bal))
-              : `<p class="hint" style="margin:0">Set the monthly salary to work out the pay.</p>`}
+              : `<p class="hint" style="margin:0">${L.sal ? 'Not in any site report this month – no salary counted. If he did work, add him to that day’s site report, or set Staff type = Office in Salary settings.' : 'Set the monthly salary to work out the pay.'}</p>`}
               ${r.list.map(pl).join('')}${r.basic ? payBtn(r.m, r.bal) : ''}${edit}</div></details>`; }).join('')}
       </div></div>` : '';
     let run = 0;
@@ -7557,7 +7557,7 @@ window.XPUSH_LOG=[];window.xPushLog=function(m){try{XPUSH_LOG.push(new Date().to
 OneSignalDeferred.push(async function(OneSignal){try{await OneSignal.init({appId:'4f20169d-1365-467f-9a03-de44ccb38633',serviceWorkerPath:'OneSignalSDKWorker.js',serviceWorkerParam:{scope:'/'},notifyButton:{enable:false},promptOptions:{autoPrompt:false}});window.XPUSH=OneSignal;xPushLog('ready');
 try{OneSignal.User.PushSubscription.addEventListener('change',function(e){var c=e&&e.current||{};xPushLog('sub change: optedIn='+c.optedIn+' token='+(c.token?'yes':'no')+' id='+(c.id?String(c.id).slice(0,8):'-'));});}catch(e){}
 try{OneSignal.Notifications.addEventListener('permissionChange',function(p){xPushLog('permission: '+p);});}catch(e){}
-if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612041410';
+if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612041415';
 (function(){var hadSW='serviceWorker' in navigator&&navigator.serviceWorker.controller,re=false;
 if('serviceWorker' in navigator){navigator.serviceWorker.register('OneSignalSDKWorker.js');
  navigator.serviceWorker.addEventListener('controllerchange',function(){if(hadSW&&!re){re=true;location.reload();}});}
