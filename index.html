@@ -738,7 +738,7 @@ button:active{transform:scale(.97)}
 .crew-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px}.crew-all{min-height:42px;padding:8px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--navy);font-weight:700;cursor:pointer}
 .ma sup.ot,.ma-leg sup.ot{font-size:9px;color:#b45309;font-weight:800;margin-left:1px;vertical-align:super}
 .crew-pill{background:var(--band);color:var(--navy);border-radius:20px;padding:7px 12px;font-size:13px;font-weight:600}
-.st-tg{width:100%;min-height:42px;border-radius:12px;font-weight:700;cursor:pointer;border:1.5px solid}.st-tg.pr{background:#e6f4ea;border-color:#34a853;color:#137333}.st-tg.ab{background:#fdecea;border-color:#d93025;color:#a93226}.st-tg.ho{background:#e8f0fe;border-color:#1a73e8;color:#1a5fb4}.hol-sw{width:100%;margin-top:12px;min-height:46px;border-radius:12px;border:1.5px dashed #1a73e8;background:transparent;color:#1a5fb4;font-weight:700;cursor:pointer}.hol-sw.on{border-style:solid;background:#e8f0fe}.hol-note{display:none}body.dsr-hol .hol-note{display:block}body.dsr-hol #c-sub,body.dsr-hol #c-work{display:none}.crew-all[data-hol].on{background:#e8f0fe;border-color:#1a73e8;color:#1a5fb4}td.hol{background:#e8f0fe;color:#1a5fb4;font-weight:700}
+.st-tg{width:100%;min-height:42px;border-radius:12px;font-weight:700;cursor:pointer;border:1.5px solid}.st-tg.pr{background:#e6f4ea;border-color:#34a853;color:#137333}.st-tg.ab{background:#fdecea;border-color:#d93025;color:#a93226}.st-tg.ho{background:#e8f0fe;border-color:#1a73e8;color:#1a5fb4}.hol-sw{width:100%;margin-top:12px;min-height:46px;border-radius:12px;border:1.5px dashed #1a73e8;background:transparent;color:#1a5fb4;font-weight:700;cursor:pointer}.hol-sw.on{border-style:solid;background:#e8f0fe}.hol-note{display:none}.dsr-warn:empty{display:none}.dsr-warn{margin:8px 0;padding:8px 12px;border-radius:12px;font-size:13px;line-height:1.5}.dsr-warn.bad{background:#fdecea;color:#a93226}.dsr-warn.ot{background:#fef7e0;color:#8a5a00}.closing.neg{color:#d93025!important;font-weight:800}.fresh{margin-top:12px;padding:10px 12px;border-radius:12px;background:#e8f0fe;color:#1a5fb4;font-size:13px}.fresh .crew-all{margin-top:8px}body.dsr-hol .hol-note{display:block}body.dsr-hol #c-sub,body.dsr-hol #c-work{display:none}.crew-all[data-hol].on{background:#e8f0fe;border-color:#1a73e8;color:#1a5fb4}td.hol{background:#e8f0fe;color:#1a5fb4;font-weight:700}
 .ot-box{display:flex;gap:6px;align-items:center}.ot-box input{width:64px;min-width:0;text-align:center}.ot-c{min-height:40px;min-width:42px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--navy);font-weight:700;cursor:pointer}.ot-c.on{background:var(--blue);border-color:var(--blue);color:#fff}
 </style>
 </head>
@@ -808,6 +808,7 @@ button:active{transform:scale(.97)}
     <div><label for="f-in">Time of reporting to site</label><input id="f-in"></div>
     <div><label for="f-out">Time of leaving site</label><input id="f-out"></div>
   </div>
+    <div id="fresh-box"></div>
     <button type="button" class="hol-sw" data-hol>☀ Site holiday – no work today</button>
     <p class="hint hol-note">Site holiday: no work on site today. Our workers are on <b>paid holiday</b>. Sub-contractors and work done are not needed – you can still enter <b>materials received / sent</b>, stock and photos.</p></div></div>
 
@@ -818,7 +819,7 @@ button:active{transform:scale(.97)}
   <div class="card" id="c-co"><h2>3 · OUR WORKERS <span class="tot" id="t-co"></span></h2><div class="body">
     <p class="hint dsr-why">Yesterday's workers are already listed as Present – just mark who is Absent.</p>
     <div class="crew-bar"><button type="button" class="crew-all" data-allp>✓ All present</button><button type="button" class="crew-all" data-hol>☀ Site holiday</button><span class="crew-pill" id="t-crew"></span></div>
-    <div class="rows" id="co"></div><button class="add" data-add="co">+ Add worker</button>
+    <div class="rows" id="co"></div><div id="co-warn" class="dsr-warn"></div><button class="add" data-add="co">+ Add worker</button>
     <p class="hint">Helper / Labour count as unskilled, other trades as skilled. Labour cost goes to the site cost automatically.</p>
     <datalist id="trades"></datalist></div></div>
 
@@ -837,7 +838,7 @@ button:active{transform:scale(.97)}
 
   <div class="card" id="c-stk"><h2>6 · STOCK ON SITE</h2><div class="body">
     <p class="hint dsr-why">Only type what was <b>used (Issued)</b> today – opening comes from yesterday and received from step 4.</p>
-    <div class="rows" id="stk"></div><button class="add" data-add="stk">+ Add material</button><datalist id="units"></datalist>
+    <div class="rows" id="stk"></div><div id="stk-warn" class="dsr-warn"></div><button class="add" data-add="stk">+ Add material</button><datalist id="units"></datalist>
     <p class="hint">Closing = Opening + Received − Issued. Tomorrow it becomes the opening stock.</p></div></div>
 
   <div class="card" id="c-work"><h2>7 · WORK DONE TODAY</h2><div class="body">
@@ -1207,7 +1208,7 @@ function newReport(prev, site){
     r.sub = copy(prev.sub || []);
     // same workers as yesterday, marked Present with today's default times
     r.co = copy(prev.co || []).filter(x => x.v===2 && (x.name || x.trade)).map(x => coCount(Object.assign(x, { status:'Present', tin:r.tin, tout:r.tout, ot:'' })));
-    r.site = prev.site; r.eng = prev.eng;
+    r.site = prev.site; r.eng = prev.eng; r.copied = { date: prev.date, site: prev.site };
   }
   r.recDocs = []; r.sentDocs = [];
   if (!r.sub.length) r.sub = [{ tin:r.tin, tout:r.tout }];
@@ -1239,7 +1240,7 @@ function renderSec(sec){
   $(sec).innerHTML = cur[sec].map((row, i) => `<div class="row ${CLS[sec]}">
     <button class="x" title="Remove row" aria-label="Remove row" data-del="${sec}:${i}">×</button>
     ${FIELDS[sec].map(([k, lab, type]) => `<div><label>${lab}</label>${
-      type==='calc' ? `<input class="closing" readonly tabindex="-1" value="${esc(closing(row))}" data-close aria-label="Closing stock">`
+      type==='calc' ? `<input class="closing${+closing(row) < 0 ? ' neg' : ''}" readonly tabindex="-1" value="${esc(closing(row))}" data-close aria-label="Closing stock">`
       : sec==='work' ? `<textarea data-f="${sec}:${i}:${k}" rows="2" aria-label="${lab}">${esc(row[k])}</textarea>`
       : type==='status' && row.v===2 ? `<button type="button" class="st-tg ${row[k]==='Absent' ? 'ab' : row[k]==='Holiday' ? 'ho' : 'pr'}" data-cst="${i}" aria-label="Status – tap to change">${row[k]==='Absent' || row[k]==='Holiday' ? row[k] : 'Present'}</button>`
       : type==='ot' ? (row.v===2 && !isOff(row) ? `<div class="ot-box"><input type="number" inputmode="decimal" step="0.5" min="0" max="16" data-f="${sec}:${i}:${k}" value="${esc(row[k])}" placeholder="0" aria-label="${lab}">${[1,2,4].map(h => `<button type="button" class="ot-c${+row[k]===h ? ' on' : ''}" data-cot="${i}:${h}">${h}h</button>`).join('')}</div>` : `<input disabled value="${row.v===2 ? '–' : ''}" aria-label="${lab}">`)
@@ -1252,7 +1253,20 @@ function renderSec(sec){
     }</div>`).join('')}
   </div>`).join('');
 }
+/* warnings while typing – never stop the save: stock below zero, overtime over 6 h */
+function dsrWarn(){
+  const sw = $('stk-warn'), cw = $('co-warn'); if (!sw || !cw || !cur) return;
+  const neg = (cur.stk || []).filter(s => s.mat && closing(s) !== '' && +closing(s) < 0);
+  sw.className = 'dsr-warn' + (neg.length ? ' bad' : '');
+  sw.innerHTML = neg.map(s => `⚠ <b>${esc(s.mat)}</b>: issued ${num(s.issue)} but only ${+(num(s.open) + num(s.recd)).toFixed(3)} on site (opening + received). Check the figure.`).join('<br>');
+  const hi = (cur.co || []).filter(x => x.v === 2 && !isOff(x) && num(x.ot) > 6);
+  cw.className = 'dsr-warn' + (hi.length ? ' ot' : '');
+  cw.innerHTML = hi.map(x => `⏱ <b>${esc(x.name || x.trade || 'Worker')}</b>: ${num(x.ot)} h overtime is a lot (over 6 h). Check it is right.`).join('<br>');
+}
 function totals(){
+  dsrWarn();
+  { const fb = $('fresh-box'); if (fb) fb.innerHTML = cur.copied && !reports.some(r => String(r.id) === String(cur.id))
+      ? `<div class="fresh">Workers and stock copied from the <b>${esc(fmtDate(cur.copied.date))}</b> report (${esc(cur.copied.site || '')}).<br><button type="button" class="crew-all" data-fresh>↺ Start fresh – empty list</button></div>` : ''; }
   const t = a => [a.reduce((s,r)=>s+num(r.skilled),0), a.reduce((s,r)=>s+num(r.unskilled),0)];
   const [a,b] = t(cur.sub), [c,d] = t(cur.co);
   $('t-sub').textContent = `Skilled ${a} · Unskilled ${b}`;
@@ -1636,8 +1650,9 @@ document.addEventListener('input', e => {
     const [sec, i, k] = f.split(':');
     cur[sec][i][k] = t.value;
     if (sec==='co'){ coCount(cur.co[i]); if (k==='status') t.className = 'st-' + t.value; }
-    if (sec==='stk') { if (k==='recd') { cur.stk[i]._manual = true; delete cur.stk[i]._auto; } t.closest('.row').querySelector('[data-close]').value = closing(cur.stk[i]); }
+    if (sec==='stk') { if (k==='recd') { cur.stk[i]._manual = true; delete cur.stk[i]._auto; } const ce = t.closest('.row').querySelector('[data-close]'); ce.value = closing(cur.stk[i]); ce.classList.toggle('neg', +closing(cur.stk[i]) < 0); dsrWarn(); }
     if (sec==='sub'||sec==='co') totals();
+    if (sec==='co' && k==='ot') dsrWarn();
     if (sec==='rec' && (k==='desc' || k==='qty')) dsrSyncStock();
     dirty = true; dsrRefresh(); return;
   }
@@ -1679,6 +1694,9 @@ document.addEventListener('click', async e => {
   if ('wback' in d) { renderReg(); return; }
   if (d.wren) { const nn = prompt('New name for ' + d.wren + '\n(type an existing name to join the two names into one)', d.wren); if (!nn || !nn.trim() || nn.trim() === d.wren) return; await wNamesDo('renameWorker', d.wren, nn); return; }
   if (d.wdel) { if (!await ask('Delete ' + d.wdel + ' from every saved report? Their attendance and overtime in those reports is removed. This cannot be undone.', 'Delete')) return; await wNamesDo('deleteWorker', d.wdel); return; }
+  if ('fresh' in d) { if (!await ask('Start fresh? This empties the workers and sub-contractors list and the opening stock of this report. Saved reports do not change.', 'Start fresh')) return;
+    cur.co = [blankRow('co')]; cur.sub = [blankRow('sub')]; cur.stk = (cur.stk || []).map(s => ({ mat: s.mat, unit: s.unit })); delete cur.copied; cur.holiday = undefined;
+    ['co', 'sub', 'stk'].forEach(renderSec); totals(); dirty = true; dsrRefresh(); toast('Fresh report – add today’s workers'); return; }
   if ('hol' in d) { const on = !cur.holiday, w = cur.co.filter(x => x.v === 2 && (String(x.name||'').trim() || String(x.trade||'').trim()));
     if (on) { const subMen = (cur.sub || []).some(x => num(x.skilled) + num(x.unskilled) > 0 || String(x.name || '').trim()), wk = (cur.work || []).some(x => String(x.text || '').trim());
       if ((subMen || wk) && !await ask('Site holiday removes today\'s ' + [subMen ? 'sub-contractor men' : '', wk ? 'work done lines' : ''].filter(Boolean).join(' and ') + '. Continue?', 'Yes, site holiday')) return;
@@ -1979,6 +1997,19 @@ function setRange(k){
   if (k === 'all')   { reg.from = ''; reg.to = ''; }
   reg.range = k;
 }
+/* overtime value in AED from each worker's salary (salary ÷ 30 ÷ 8) – only for admin / MD, only workers with a salary in Staff accounts */
+function regOtAed(list){
+  if (typeof X === 'undefined' || !X.d || !X.d.user || !/Admin|Approver/.test(X.d.user.role) || !(X.d.staffInfo || []).length) return null;
+  const H = {}; (X.d.staffInfo || []).forEach(s => { const h = (+s.salary || 0) / 30 / 8 * (typeof XOT_MULT !== 'undefined' ? XOT_MULT : 1); if (!h) return; H[T(s.name).toUpperCase()] = h; if (s.alias) H[T(s.alias).toUpperCase()] = h; });
+  let v = 0; list.forEach(r => (r.co || []).forEach(x => { if (x.v === 2 && !isOff(x) && num(x.ot)) v += num(x.ot) * (H[T(x.name).toUpperCase()] || 0); }));
+  return Math.round(v);
+}
+function regSmart(list, data){
+  const otH = +list.reduce((s, r) => s + (r.co || []).reduce((a, x) => a + (x.v === 2 && !isOff(x) ? num(x.ot) : 0), 0), 0).toFixed(1);
+  const neg = (data.bal || []).filter(b => typeof b[3] === 'number' && b[3] < 0);
+  const alertHTML = neg.length ? `<div class="kpi" style="background:#fdecea;color:#a93226"><b>${neg.length}</b><small>stock below zero: ${neg.slice(0, 4).map(b => esc(b[1]) + ' ' + esc(b[0]) + ' (' + b[3] + ')').join(', ')}${neg.length > 4 ? '…' : ''}</small></div>` : '';
+  return { otH, otAed: regOtAed(list), alertHTML };
+}
 function renderReg(){
   const sites = [...new Set(reports.map(r => T(r.site)).filter(Boolean))].sort();
   if (reg.site && !sites.includes(reg.site)) reg.site = '';
@@ -1994,7 +2025,7 @@ function renderReg(){
   if (mon) {
     const sd = sumOf(md.subs.map(x => x.total));
     $('r-kpi').innerHTML = [[md.workers.length, 'company workers'], [sumOf(md.workers.map(w => w.p)), 'company man-days'],
-      [sumOf(md.workers.map(w => w.a)), 'absent days'], [+sumOf(md.workers.map(w => w.otH)).toFixed(1), 'overtime hours'], [sd, 'sub-contractor man-days']].map(([v, l]) => `<div class="kpi"><b>${v}</b><small>${l}</small></div>`).join('')
+      [sumOf(md.workers.map(w => w.a)), 'absent days'], [+sumOf(md.workers.map(w => w.otH)).toFixed(1) + ' h' + ((v => v != null ? ' · AED ' + v.toLocaleString('en-US', { maximumFractionDigits: 0 }) : '')(regOtAed(md.list))), 'overtime'], [sd, 'sub-contractor man-days']].map(([v, l]) => `<div class="kpi"><b>${v}</b><small>${l}</small></div>`).join('')
       + '<button type="button" class="crew-all" data-wnames style="align-self:center">Fix worker names</button>';
     $('r-title').textContent = 'Monthly Attendance – ' + md.label;
     $('t-reg').textContent = md.workers.length + ' workers';
@@ -2002,9 +2033,10 @@ function renderReg(){
     keep(KEY_REG, reg); return;
   }
   const men = data.sum.reduce((t, r) => t + r[9], 0), days = new Set(list.map(r => r.date)).size;
-  const kpi = [[list.length, 'reports'], [days ? Math.round(men / days) : 0, 'average labour / day'], [data.work.length, 'work items'],
+  const S = regSmart(list, data);
+  const kpi = [[list.length, 'reports'], [men, 'man-days'], [days ? Math.round(men / days) : 0, 'average labour / day'], [S.otH + ' h' + (S.otAed != null ? ' · AED ' + S.otAed.toLocaleString('en-US', { maximumFractionDigits: 0 }) : ''), 'overtime' + (S.otAed != null ? ' (value: admin / MD only)' : '')], [data.work.length, 'work items'],
     [data.mat.filter(r => r[2] === 'Received').length + ' / ' + data.mat.filter(r => r[2] !== 'Received').length, 'materials in / out']];
-  $('r-kpi').innerHTML = kpi.map(([v, l]) => `<div class="kpi"><b>${v}</b><small>${l}</small></div>`).join('');
+  $('r-kpi').innerHTML = kpi.map(([v, l]) => `<div class="kpi"><b>${v}</b><small>${l}</small></div>`).join('') + S.alertHTML;
   const q = $('r-q').value.toLowerCase(), rows = data[reg.view].filter(r => !q || r.join(' ').toLowerCase().includes(q));
   if (STK_VIEWS.includes(reg.view)) {
     const sites = [...new Set(data.stock.map(r => r[1]))].sort();
@@ -7583,7 +7615,7 @@ window.XPUSH_LOG=[];window.xPushLog=function(m){try{XPUSH_LOG.push(new Date().to
 OneSignalDeferred.push(async function(OneSignal){try{await OneSignal.init({appId:'4f20169d-1365-467f-9a03-de44ccb38633',serviceWorkerPath:'OneSignalSDKWorker.js',serviceWorkerParam:{scope:'/'},notifyButton:{enable:false},promptOptions:{autoPrompt:false}});window.XPUSH=OneSignal;xPushLog('ready');
 try{OneSignal.User.PushSubscription.addEventListener('change',function(e){var c=e&&e.current||{};xPushLog('sub change: optedIn='+c.optedIn+' token='+(c.token?'yes':'no')+' id='+(c.id?String(c.id).slice(0,8):'-'));});}catch(e){}
 try{OneSignal.Notifications.addEventListener('permissionChange',function(p){xPushLog('permission: '+p);});}catch(e){}
-if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612041440';
+if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612041450';
 (function(){var hadSW='serviceWorker' in navigator&&navigator.serviceWorker.controller,re=false;
 if('serviceWorker' in navigator){navigator.serviceWorker.register('OneSignalSDKWorker.js');
  navigator.serviceWorker.addEventListener('controllerchange',function(){if(hadSW&&!re){re=true;location.reload();}});}
