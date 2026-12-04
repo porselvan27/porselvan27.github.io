@@ -822,7 +822,7 @@ button:active{transform:scale(.97)}
     <div class="crew-bar"><button type="button" class="crew-all" data-allp>✓ All present</button><button type="button" class="crew-all" data-hol>☀ Site holiday</button><span class="crew-pill" id="t-crew"></span></div>
     <div class="rows" id="co"></div><div id="co-warn" class="dsr-warn"></div><button class="add" data-add="co">+ Add worker</button>
     <p class="hint">Helper / Labour count as unskilled, other trades as skilled. Labour cost goes to the site cost automatically.</p>
-    <datalist id="trades"></datalist></div></div>
+    <datalist id="trades"></datalist><datalist id="dsr-sup"></datalist><datalist id="dsr-wk"></datalist></div></div>
 
   <div class="card" id="c-rec"><h2>4 · MATERIALS RECEIVED</h2><div class="body">
     <label class="scan" for="scan-rec"><b>Scan delivery note</b><small>Take a photo – the items fill in by themselves</small></label>
@@ -1233,12 +1233,61 @@ function startReport(site){
 function render(){
   $('trades').innerHTML = TRADES.map(t => `<option value="${t}">`).join('');
   $('units').innerHTML = UNITS.map(t => `<option value="${t}">`).join('');
+  dsrNameLists();
   $('f-date').value = cur.date; $('f-site').value = cur.site; $('f-eng').value = cur.eng;
   $('f-in').value = cur.tin; $('f-out').value = cur.tout;
   Object.keys(FIELDS).forEach(renderSec);
   cur.photos = cur.photos || [];
   renderPhotos(); renderDocs('rec'); renderDocs('sent');
   totals(); dsrSiteList(); dsrSteps(); dsrRecBills();
+}
+/* ONE NAME LIST: the site report picks suppliers / sub-contractors / workers from the same lists as Expenses and Staff accounts */
+const DSR_LISTS = { 'rec:party': 'dsr-sup', 'sent:party': 'dsr-sup', 'sub:name': 'dsr-sup', 'co:name': 'dsr-wk' };
+const dsrNk = s => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+function dsrNameLists(){
+  const xd = typeof X !== 'undefined' && X.d ? X.d : null, R = typeof reports !== 'undefined' ? reports : [];
+  const uniq = a => { const m = {}; a.forEach(n => { n = String(n || '').trim(); if (n && !m[dsrNk(n)]) m[dsrNk(n)] = n; }); return Object.values(m).sort((a, b) => a.localeCompare(b)); };
+  const sup = uniq(((xd && xd.parties) || []).map(p => p.name).concat(R.flatMap(r => (r.rec || []).concat(r.sent || []).map(x => x.party).concat((r.sub || []).map(x => x.name)))));
+  const wk = uniq(((xd && xd.staffInfo) || []).flatMap(s => [s.name, s.alias]).concat((xd && xd.staff) || [], R.flatMap(r => (r.co || []).filter(x => x.v === 2).map(x => x.name))));
+  if ($('dsr-sup')) $('dsr-sup').innerHTML = sup.map(n => `<option value="${esc(n)}">`).join('');
+  if ($('dsr-wk')) $('dsr-wk').innerHTML = wk.map(n => `<option value="${esc(n)}">`).join('');
+  return { sup, wk };
+}
+/* the same name written another way ("emirates steel " → "Emirates Steel") is saved as the name in the list */
+function dsrCanon(r){
+  const N = dsrNameLists(), fix = (list, v) => { const k = dsrNk(v); return k ? (list.find(n => dsrNk(n) === k) || String(v).trim()) : v; };
+  (r.rec || []).concat(r.sent || []).forEach(x => { if (x.party) x.party = fix(N.sup, x.party); });
+  (r.sub || []).forEach(x => { if (x.name) x.name = fix(N.sup, x.name); });
+  (r.co || []).forEach(x => { if (x.name) x.name = fix(N.wk, x.name); });
+}
+/* after saving: new supplier / sub-contractor names → offer to add them to the supplier list (admin / MD); material requests → delivery from the report */
+async function dsrAfterSave(r){
+  if (typeof X === 'undefined' || !X.d || !X.pin) return;
+  try { await dsrMrSync(r); } catch (e) {}
+  if (!/Admin|Approver/.test(X.d.user.role)) return;
+  const known = new Set((X.d.parties || []).map(p => dsrNk(p.name))), skip = new Set(load('dsr.noParty', []));
+  const nu = {}; (r.rec || []).forEach(x => { const n = String(x.party || '').trim(); if (n && !known.has(dsrNk(n)) && !skip.has(dsrNk(n))) nu[dsrNk(n)] = { name: n, type: 'Supplier' }; });
+  (r.sub || []).forEach(x => { const n = String(x.name || '').trim(); if (n && !known.has(dsrNk(n)) && !skip.has(dsrNk(n))) nu[dsrNk(n)] = { name: n, type: 'Subcontractor' }; });
+  const L = Object.values(nu); if (!L.length) return;
+  if (!await ask('New name' + (L.length > 1 ? 's' : '') + ' in this report, not in the supplier list yet:\n\n' + L.map(p => '• ' + p.name + ' (' + p.type + ')').join('\n') + '\n\nAdd to the supplier list? Then bills, statements and deliveries link up automatically.', 'Add to list')) {
+    keep('dsr.noParty', [...skip, ...L.map(p => dsrNk(p.name))]); return; }
+  for (const p of L) { try { const d = await server('expSaveParty', p, X.pin); if (d && d.txns) X.d = d; } catch (e) { toast(errText(e)); } }
+  keep('exp.cache', X.d); dsrNameLists(); toast('Added to the supplier list');
+}
+/* MATERIAL REQUEST ← SITE REPORT: material received from the request's supplier at that site is recorded as its delivery (once per report) */
+async function dsrMrSync(r){
+  const site = normSite(r.site), rec = (r.rec || []).filter(x => String(x.desc || '').trim() && xQtyNum(x.qty) > 0); if (!rec.length || X.d.user.role === 'Viewer') return;
+  const tag = 'DSR#' + r.id, done = [];
+  for (const m of (X.d.mrs || []).filter(m => /^(Approved|Part delivered)$/.test(m.status) && normSite(m.site) === site && m.supplier)) {
+    const d = m.data || {}; if ((d.deliveries || []).some(x => String(x.note || '').includes(tag))) continue;
+    const rows = rec.filter(x => xSameParty(x.party, m.supplier)); if (!rows.length) continue;
+    const got = xMrGot(m), used = new Set();
+    const qty = (d.items || []).map((it, i) => { const k = rows.findIndex((x, j) => !used.has(j) && xWords(x.desc).some(w => xWords(it.desc).includes(w))); if (k < 0) return 0; used.add(k);
+      return Math.max(0, Math.min(xQtyNum(rows[k].qty), toNum(it.qty) - got[i])); });
+    if (!qty.some(x => x > 0)) continue;
+    const res = await server('expMrAction', m.id, 'deliver', { date: r.date, qty, note: 'From the Daily Site Report ' + dmy(r.date) + ' (' + tag + ')' }, X.pin); if (res && res.txns) X.d = res; done.push(m.no);
+  }
+  if (done.length) { keep('exp.cache', X.d); toast('Material request ' + done.join(', ') + ': delivery recorded from this report'); }
 }
 function renderSec(sec){
   $(sec).innerHTML = cur[sec].map((row, i) => `<div class="row ${CLS[sec]}">
@@ -1253,7 +1302,7 @@ function renderSec(sec){
           : `<option>${esc([num(row.skilled)?row.skilled+' skilled':'', num(row.unskilled)?row.unskilled+' unskilled':''].filter(Boolean).join(', ') || 'Old entry')}</option>`}</select>`
       : type==='unit' ? `<input list="units" data-f="${sec}:${i}:${k}" value="${esc(row[k])}" placeholder="BAGS…" aria-label="${lab}" autocapitalize="characters">`
       : type==='trade' ?`<input list="trades" data-f="${sec}:${i}:${k}" value="${esc(row[k])}" placeholder="Mason, Helper…" aria-label="${lab}"${row.v===2?'':' disabled'}>`
-      : `<input ${type==='number'?'type="number" inputmode="decimal" step="any"':''} data-f="${sec}:${i}:${k}" value="${esc(row[k])}" aria-label="${lab}">`
+      : `<input ${DSR_LISTS[sec+':'+k] ? 'list="' + DSR_LISTS[sec+':'+k] + '" ' : ''}${type==='number'?'type="number" inputmode="decimal" step="any"':''} data-f="${sec}:${i}:${k}" value="${esc(row[k])}" aria-label="${lab}">`
     }</div>`).join('')}
   </div>`).join('');
 }
@@ -2196,7 +2245,7 @@ async function saveNow(){
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(cur.date || ''))) { toast('Choose the date first (step 1)'); const d = $('f-date'); if (d) d.focus(); return false; }
   const dup = reports.find(r => r.date===cur.date && r.site===cur.site && r.id!==cur.id);
   if (dup && !await ask(`A report for ${fmtDate(cur.date)} (${cur.site}) already exists. Replace it?`, 'Replace')) return false;
-  const mine = cur, snap = JSON.stringify(cur), r = JSON.parse(snap);
+  dsrCanon(cur); const mine = cur, snap = JSON.stringify(cur), r = JSON.parse(snap);
   const btn = $('b-save'); btn.disabled = true; btn.textContent = 'Saving…';
   try {
     if (ONLINE) reports = fixSites(await server('saveReport', r, dsrPin(), dup ? String(dup.id) : ''));
@@ -2209,6 +2258,7 @@ async function saveNow(){
     // anything typed while the save was running is not in the saved copy: keep it marked unsaved (and in the draft)
     if (cur === mine && JSON.stringify(cur) === snap) { dirty = false; keep(DRAFT_DSR, null); toast(ONLINE ? 'Report saved' : 'Report saved on this device'); }
     else { draftSave(); toast('Report saved – newer changes are not saved yet, tap Save again'); }
+    if (ONLINE) setTimeout(() => dsrAfterSave(r), 600);
     return true;
   } catch (err) { draftSave(); toast('Not saved: ' + errText(err) + ' – kept on this phone, try again when you have signal'); return false; }
   finally { btn.disabled = false; btn.textContent = 'Save'; }
@@ -2910,10 +2960,20 @@ const xStaffNames = () => { const n = {}; (X.d.staff || []).forEach(s => { if (s
   return Object.values(n).sort((a, b) => a.localeCompare(b)); };
 const xMonName = m => new Date(m + '-15T12:00').toLocaleDateString('en-GB', { month: 'short', year: 'numeric' });
 /* MONTHLY SALARY SHEET: every staff member for one month – earned, advance cut, paid, still to pay (from the staff ledger) */
+/* a staff member's documents (visa, Emirates ID, labour card…) – shown in the staff account, flagged on the salary sheet */
+const xStaffDocs = (name, alias) => xDxs().filter(x => x.status === 'Active' && xDxGroup(x.type) === 'Staff' && [name, alias].filter(Boolean).some(n => xKey(x.owner) === xKey(n) || xKey(x.owner).includes(xKey(n))));
+function xStaffDocsHtml(name, alias){
+  if (typeof xDxs !== 'function' || !X.d.expiries) return '';
+  const D = xStaffDocs(name, alias), miss = XDX_NEED.Staff.filter(t => !D.some(x => x.type === t));
+  return `<div class="x-sec">Documents</div>${D.length ? `<div class="x-list">${D.sort((a, b) => a.expiry.localeCompare(b.expiry)).map(xDxRow).join('')}</div>` : ''}
+    ${miss.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 4px">${miss.map(t => xCanBill() ? `<button class="btn sec" style="padding:4px 10px;font-size:12px" data-xdxadd="${esc(t + '|' + name)}">+ ${esc(t)}</button>` : `<small class="hint">${esc(t)} not entered</small>`).join('')}</div>` : ''}`;
+}
+const xStaffDocFlag = n => { const L = (typeof xDxs === 'function' ? xStaffDocs(n, ((X.d.staffInfo || []).find(s => xKey(s.name) === xKey(n)) || {}).alias) : []).filter(x => xDxLeft(x) < 0);
+  return L.length ? ' · ⚠ ' + L.map(x => x.type.split(' /')[0] + ' expired').join(', ') : ''; };
 function xSalRows(m){
   const N = {}; xStaffNames().concat((X.d.staffInfo || []).filter(s => +s.salary > 0).map(s => s.name)).forEach(n => { if (n && !N[xKey(n)]) N[xKey(n)] = n; });   // + everyone with a salary set
   return Object.values(N).map(n => { const L = xStaffLedger(n), r = L.rows.find(x => x.m === m); if (!L.sal || !r || !(r.basic || r.paid || r.ded)) return null;
-    return { n, type: L.type === 'Site' ? 'Site' : 'Office', sal: L.sal, nd: r.nd != null ? r.nd : 30, abs: r.abs || 0, leave: r.leave || 0, otH: r.otH || 0, ot: r.ot || 0, total: r.total, ded: r.ded || 0, paid: r.paid || 0, bal: r.bal }; })
+    return { n, type: (L.type === 'Site' ? 'Site' : 'Office') + xStaffDocFlag(n), sal: L.sal, nd: r.nd != null ? r.nd : 30, abs: r.abs || 0, leave: r.leave || 0, otH: r.otH || 0, ot: r.ot || 0, total: r.total, ded: r.ded || 0, paid: r.paid || 0, bal: r.bal }; })
     .filter(Boolean).sort((a, b) => a.type.localeCompare(b.type) || a.n.localeCompare(b.n));
 }
 const XSALH = ['Name', 'Type', 'Monthly salary', 'Days', 'Absent', 'Absent cut', 'OT hours', 'OT amount', 'Earned', 'Advance cut', 'Paid', 'To pay'];
@@ -2963,7 +3023,7 @@ function xAdv(){
     const now0 = today().slice(0, 7), fmtD = n => n + ' day' + (n === 1 ? '' : 's');
     const top = `<div class="x-bal${L.pending > 0 ? ' neg' : ''}"><small>${esc(sel.name.toUpperCase())} · SALARY STILL TO PAY</small><b><span>AED</span>${L.pending == null ? '–' : aed(Math.max(0, L.pending))}</b>
         <div class="x-row"><div><i>Monthly salary</i>${L.sal ? aed(L.sal) : 'not set'}</div><div><i>Advance to recover</i>${aed(L.advBal)}</div><div><i>Type</i>${L.type === 'Site' ? 'Site labour · site cost' : 'Office staff · overhead'}</div></div></div>
-      ${L.pending == null ? `<p class="x-warn">Set the monthly salary below – then the app works out what is still to pay, using absent days and overtime from the site reports.</p>` : L.pending < -0.5 ? `<p class="hint">Paid AED ${aed(-L.pending)} more than earned so far.</p>` : ''}`;
+      ${L.pending == null ? `<p class="x-warn">Set the monthly salary below – then the app works out what is still to pay, using absent days and overtime from the site reports.</p>` : L.pending < -0.5 ? `<p class="hint">Paid AED ${aed(-L.pending)} more than earned so far.</p>` : ''}` + xStaffDocsHtml(sel.name, L.alias);
     const months = L.rows.filter(r => r.basic || r.paid || r.abs || r.otH || r.list.length).slice(0, 12), can = xCanAdd(), isSite = L.type === 'Site';
     const ln = (a, b) => `<div class="x-vrow" style="font-size:13px;padding:2px 0"><span>${a}</span><b>${b}</b></div>`;
     const pl = t => `<button class="x-it" data-xopen="${esc(t.id)}" style="padding:6px 4px;margin:2px 0"><span class="t"><b style="font-size:13px">${t.type === 'RECOVERY' ? 'Advance cut' : /advance/i.test(t.cat || '') ? 'Advance given' : 'Salary paid'} · ${dmy(t.date)}</b><small>${esc(t.voucher)}${t.item ? ' · ' + esc(t.item) : ''}</small></span><span class="a ${t.type === 'EXPENSE' ? 'out' : 'in'}" style="font-size:13px">${aed(t.amount)}</span></button>`;
@@ -3243,6 +3303,20 @@ function xMatch(t, q){
   const h = (JSON.stringify(t) + ' ' + aed(toNum(t.amount)) + ' ' + toNum(t.amount).toFixed(2) + ' ' + dmy(t.date)).toLowerCase();
   return String(q).toLowerCase().split(/\s+/).filter(Boolean).every(w => h.includes(w) || (/^[\d,.]+$/.test(w) && h.includes(w.replace(/,/g, ''))));
 }
+/* ONE SEARCH: the Entries search also lists matching site reports, documents, letters, material requests and snags */
+function xSearchAll(q){
+  const ql = String(q || '').toLowerCase().trim(); if (!ql) return '';
+  const has = a => a.filter(Boolean).join(' ').toLowerCase().includes(ql), G = [];
+  const R = (typeof reports !== 'undefined' ? reports : []).filter(r => JSON.stringify(r).toLowerCase().includes(ql) || dmy(r.date).includes(ql)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
+  if (R.length) G.push(['Daily Site Reports', R.map(r => `<button class="x-it" data-xdsropen="${esc(r.id)}"><span class="ic in">${esc(String(r.date).slice(8, 10))}</span><span class="t"><b>${dmy(r.date)} · ${esc(r.site)}</b><small>${esc(((r.work || []).map(w => w.text).filter(Boolean)[0] || '').slice(0, 80))}</small></span></button>`).join('')]);
+  const D = (X.d.expiries || []).filter(x => has([x.name, x.owner, x.num, x.type])).slice(0, 8); if (D.length) G.push(['Documents', D.map(xDxRow).join('')]);
+  const Lt = (X.d.letters || []).filter(l => has([l.no, l.subject, l.to, l.site])).slice(0, 8); if (Lt.length) G.push(['Letters', Lt.map(xLtrRow).join('')]);
+  const M = xMrs().filter(m => has([m.no, m.site, m.supplier, xMrSum(m)])).slice(0, 8); if (M.length) G.push(['Material requests', M.map(xMrRow).join('')]);
+  const S = xSns().filter(s => has([s.no, s.desc, s.site, s.resp, s.loc])).slice(0, 8);
+  if (S.length) G.push(['Snags', S.map(s => `<button class="x-it" data-xsno="${esc(s.id)}"><span class="ic">SN</span><span class="t"><b>${esc(s.desc.slice(0, 70))}</b><small>${esc(s.no)} · ${esc(s.site)} · ${esc(s.status)}</small></span></button>`).join('')]);
+  return G.length ? `<details class="x-fold" open style="margin-bottom:10px"><summary>Also found for “${esc(q)}”<span>${G.reduce((n, g) => n + (g[1].match(/class="x-it/g) || []).length, 0)}</span></summary>${G.map(([t, h]) => `<div class="x-day">${t}</div><div class="x-list">${h}</div>`).join('')}</details>` : '';
+}
+{ const base = xList; xList = function(){ base(); const q = (X.filt || {}).q; if (q) xMain().insertAdjacentHTML('afterbegin', xSearchAll(q)); }; }
 function xHomeSearch(){
   const q = (($('x-hq') || {}).value || '').trim(); if (!q) { toast('Type what to search for'); return; }
   X.filt = { month: '', site: '', cat: '', status: '', party: '', q }; X.showCx = false; xGo('list');
@@ -4848,6 +4922,8 @@ function xProjClient(code){
       : `<button type="button" class="btn" data-xcl="create" style="flex:1">Create client link</button>`}</div>`;
 }
 /* Overview: the project at a glance */
+/* project documents: owner starts with the project code (as the document form fills it) */
+const xProjDocs = code => (X.d.expiries || []).filter(x => x.status === 'Active' && xDxGroup(x.type) === 'Project' && normSite(String(x.owner || '').split(/\s+[–-]\s+|\s/)[0]) === normSite(code));
 function xProjOverview(code, reps, L){
   const s = xSite(code), all = xSeesAll(), r0 = reps[0], wk = reps.filter(r => xDaysBetween(r.date, today()) < 7);
   const openL = L.filter(l => /Draft|Sent/.test(l.status)), dl = all ? xDeliveries(code, 60).filter(x => !x.bill) : [];
@@ -4866,6 +4942,9 @@ function xProjOverview(code, reps, L){
     daysSince == null ? 'No Daily Site Report yet for this project.' : daysSince > 1 ? `No Daily Site Report for ${daysSince} days (last ${dmy(r0.date)}).` : '',
     openL.length ? `${openL.length} letter${openL.length > 1 ? 's' : ''} still open (${openL.slice(0, 3).map(l => l.no.split('/').slice(1).join('/')).join(', ')}).` : '',
     dl.length ? `${dl.length} deliver${dl.length > 1 ? 'ies' : 'y'} in the Daily Reports with no bill entered.` : '',
+    (() => { const P = xProjDocs(code), ex = P.filter(x => xDxLeft(x) < 0), so = P.filter(x => xDxLeft(x) >= 0 && xDxLeft(x) <= x.remind);
+      return ex.length || so.length ? [ex.length ? ex.map(x => x.type).join(', ') + ' EXPIRED' : '', so.length ? so.map(x => x.type + ' ' + xDxWhen(x)).join(', ') : ''].filter(Boolean).join(' · ') + ' – renew in Documents & expiry.' : ''; })(),
+    (() => { if (!all) return ''; const nd = xDlvMatch().noDel.filter(t => t.alloc === code || (t.splits || []).some(s => s.site === code)); return nd.length ? `${nd.length} material bill${nd.length > 1 ? 's' : ''} with no delivery in the Daily Reports (Bill vs delivery).` : ''; })(),
     (() => { const ps = xPs(code), rd = ps ? (ps.stages || []).filter(st => xPsReady(code, st)) : []; return rd.length ? `Ready to claim: ${rd.map(st => st.name).join(', ')} – the linked work is done (Money → Payment schedule).` : ''; })()].filter(Boolean);
   return `${alerts.map(a => `<div class="x-warn" style="margin-bottom:8px">${esc(a)}</div>`).join('')}
     <div class="x-big"><button class="in" data-xdsr="${esc(code)}">${r0 && r0.date === today() ? "Open today's report" : "Today's Daily Report"}<small>${r0 && r0.date === today() ? '✓ started' : 'Not done yet'}</small></button>
@@ -4878,6 +4957,13 @@ function xProjOverview(code, reps, L){
     <div class="x-stats" style="margin-top:8px"><div><b>${reps.length}</b><small>Daily reports</small></div><div><b>${wk.reduce((n, r) => n + xRepMen(r), 0)}</b><small>Man-days, last 7 days</small></div>
       <div><b>${r0 ? xRepMen(r0) : 0}</b><small>Men on ${r0 ? dmy(r0.date) : '–'}</small></div></div>
     ${r0 ? `<div class="x-sec">Latest work done · ${dmy(r0.date)}</div><div class="card"><div class="body">${(r0.work || []).filter(w => w.text).map(w => `<div class="x-vrow" style="display:block">• ${esc(w.text)}</div>`).join('') || '<p class="hint">No work summary written.</p>'}</div></div>` : ''}
+    ${(() => { const P = xProjDocs(code), M = xMrs().filter(m => m.site === code), mo = M.filter(xMrOpen).length, S = xSns().filter(s => s.site === code), so = S.filter(xSnOpen).length;
+      const it = (attr, ic, t, sub) => `<button class="x-it" ${attr} style="margin-top:6px"><span class="ic tr">${ic}</span><span class="t"><b>${t}</b><small>${sub}</small></span></button>`;
+      return `<div class="x-sec">Everything for ${esc(code)}</div>
+        ${it(`data-xmrsitego="${esc(code)}"`, 'MR', 'Material requests' + (mo ? ' · ' + mo + ' open' : ''), M.length ? M.length + ' in total · deliveries fill in from the Daily Reports' : 'None yet')}
+        ${it(`data-xsns="${esc(code)}"`, 'SN', 'Snag list' + (so ? ' · ' + so + ' open' : ''), S.length ? S.length + ' in total' : 'None yet')}
+        ${it('data-xdxs', 'DX', 'Project documents · ' + P.length, P.length ? P.slice(0, 3).map(x => x.type + ' ' + dmy(x.expiry)).join(' · ') : 'Building permit, CAR insurance, guarantees – add them so the app reminds you')}
+        ${all ? it('data-x="dlv"', 'BD', 'Bill vs delivery', 'Deliveries without a bill, bills without a delivery') + it(`data-xsite="${esc(code)}"`, 'AED', 'Site costs', 'Every expense, bill and labour cost for this project') : ''}`; })()}
     ${photos.length ? `<div class="x-sec">Latest site photos</div><div class="x-rc">${photos.map(x => `<a class="ph" href="${esc(viewUrl(x.p))}" target="_blank" rel="noopener"><img src="${esc(x.p.src || thumb(x.p, 300))}" alt="Photo ${dmy(x.date)}"></a>`).join('')}</div>` : ''}`;
 }
 /* Daily Reports: every report of this project, open / add */
@@ -7797,7 +7883,7 @@ window.XPUSH_LOG=[];window.xPushLog=function(m){try{XPUSH_LOG.push(new Date().to
 OneSignalDeferred.push(async function(OneSignal){try{await OneSignal.init({appId:'4f20169d-1365-467f-9a03-de44ccb38633',serviceWorkerPath:'OneSignalSDKWorker.js',serviceWorkerParam:{scope:'/'},notifyButton:{enable:false},promptOptions:{autoPrompt:false}});window.XPUSH=OneSignal;xPushLog('ready');
 try{OneSignal.User.PushSubscription.addEventListener('change',function(e){var c=e&&e.current||{};xPushLog('sub change: optedIn='+c.optedIn+' token='+(c.token?'yes':'no')+' id='+(c.id?String(c.id).slice(0,8):'-'));});}catch(e){}
 try{OneSignal.Notifications.addEventListener('permissionChange',function(p){xPushLog('permission: '+p);});}catch(e){}
-if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612041517';
+if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612041527';
 (function(){var hadSW='serviceWorker' in navigator&&navigator.serviceWorker.controller,re=false;
 if('serviceWorker' in navigator){navigator.serviceWorker.register('OneSignalSDKWorker.js');
  navigator.serviceWorker.addEventListener('controllerchange',function(){if(hadSW&&!re){re=true;location.reload();}});}
