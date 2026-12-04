@@ -577,7 +577,11 @@ details.x-fold>div{padding:0 12px 12px}
 .x-it .a{text-align:right;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .x-it .a.out{color:var(--danger)}.x-it .a.in{color:var(--ok)}.x-it.cx{opacity:.5}.x-it.cx .a{text-decoration:line-through}
 .x-st{display:inline-block;font:600 10.5px var(--f-body);padding:2px 7px;border-radius:999px;margin-top:3px;background:var(--pill);color:var(--blue)}
-.x-st.Pending{background:#fff3d6;color:#a86a00}.x-st.Approved{background:#e3f6ec;color:#17734a}.x-st.Cancelled,.x-st.Rejected{background:#fdecea;color:#a93226}
+.x-st.Pending{background:#fff3d6;color:#a86a00}.x-st.Approved{background:#e3f6ec;color:#17734a}.x-st.Cancelled,.x-st.Rejected{background:#fdecea;color:#a93226}.x-st.Old{background:#eceff3;color:#5b6472}
+.x-fab{position:fixed;right:18px;bottom:calc(20px + env(safe-area-inset-bottom));z-index:7;width:58px;height:58px;border-radius:50%;border:0;background:var(--blue);color:#fff;font:400 32px/1 var(--f-body);box-shadow:0 4px 14px rgba(0,0,0,.25);cursor:pointer}
+.x-fab[hidden]{display:none}
+.x-undo{position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:8;display:flex;align-items:center;gap:10px;background:#1F2A6B;color:#fff;border-radius:12px;padding:10px 14px;font-size:14px;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.x-undo[hidden]{display:none}.x-undo span{flex:1}.x-undo button{background:none;border:1px solid rgba(255,255,255,.6);color:#fff;border-radius:8px;padding:6px 14px;font:600 14px var(--f-body);cursor:pointer}
 .x-day{font:600 12px var(--f-body);color:var(--muted);padding:12px 4px 6px}
 .x-boxes{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .x-boxes div,.x-boxes .x-bk{background:var(--card);border-radius:14px;padding:12px;box-shadow:var(--shadow);border:1px solid color-mix(in srgb,var(--line) 55%,transparent)}
@@ -2540,7 +2544,7 @@ function openExp(){
 const XVIEWS = new Set(['home', 'list', 'appr', 'count', 'adv', 'reimb', 'cost', 'budget', 'veh', 'bank', 'chq', 'docs', 'sites', 'new', 'site', 'supp', 'suppd', 'pnl', 'pnld', 'letters', 'ltrd', 'ltrnew', 'brec', 'srec', 'miss', 'sum', 'paysch', 'weekly', 'mrs', 'mrd', 'vos', 'vod', 'sns', 'snd', 'dxs', 'dxd', 'pht', 'acct', 'dlv']);
 const XPROJ = new Set(['sites', 'site', 'sitef', 'actf', 'paysch', 'weekly', 'mrs', 'mrd', 'mrf', 'vos', 'vod', 'vof', 'sns', 'snd', 'snf', 'pht']);
 function xLoad(){
-  return server('expAll', X.pin).then(d => { X.d = d; keep('exp.cache', d); xPushReady();
+  return server('expAll', X.pin).then(d => { X.d = d; keep('exp.cache', d); xPushReady(); setTimeout(() => xOutSend(), 500);
       const v = X.view;
       if (v === 'login' || v === 'loading') xGo(X.goAfter || 'home');
       else if (XVIEWS.has(v)) { const y = $('exp').scrollTop; xGo(v); $('exp').scrollTop = y; }   // refresh in place – same screen, same scroll
@@ -2742,7 +2746,7 @@ function xPiForget(){ XPI.cache = {}; XPI.fail = {}; XPI.none = new Set(); try {
 const xBox = () => X.d.user.box || (X.d.boxes || [])[0] || '';
 function xRow(t){
   if (t.type === 'BILL') return `<button class="x-it${t.status === 'Cancelled' ? ' cx' : ''}" data-xopen="${esc(t.id)}"><span class="ic tr">BL</span>
-    <span class="t"><b>Bill – ${esc(t.party)}</b><small>${esc(t.voucher)} · ${esc((t.splits || []).length > 1 ? t.splits.map(x => x.site).join(' + ') : t.alloc)}${t.ref ? ' · their no. ' + esc(t.ref) : ''} · ${dmy(t.date)}</small><br><span class="x-st Pending">On credit</span>${t.status === 'Cancelled' ? ' <span class="x-st Cancelled">Cancelled</span>' : ''}</span>
+    <span class="t"><b>Bill – ${esc(t.party)}</b><small>${esc(t.voucher)} · ${esc((t.splits || []).length > 1 ? t.splits.map(x => x.site).join(' + ') : t.alloc)}${t.ref ? ' · their no. ' + esc(t.ref) : ''} · ${dmy(t.date)}</small><br><span class="x-st Pending">On credit</span>${t.hist ? ' <span class="x-st Old">Old entry</span>' : ''}${t.status === 'Cancelled' ? ' <span class="x-st Cancelled">Cancelled</span>' : ''}</span>
     <span class="a">${aed(t.amount)}</span></button>`;
   const tr = t.type === 'TRANSFER' || t.type === 'BANK', rc = t.type === 'RECOVERY', cr = t.type === 'CLIENT RECEIPT', bk = t.type === 'BANK';
   const out = t.type === 'EXPENSE' || (t.type === 'TRANSFER' && t.box === xBox() && !xSeesAll()) || (bk && t.source === 'Bank charges');
@@ -2752,7 +2756,7 @@ function xRow(t){
     : cr ? 'From ' + esc(t.party) : esc(t.item || t.cat || t.source || t.type);
   const sub = bk ? esc(t.remarks || t.ref || (t.box ? 'from ' + t.box : '')) : tr || rc ? (rc ? esc(t.method) : esc(t.remarks || 'Cash handover')) : cr ? esc(t.alloc + ' · ' + t.method + (t.invNo ? ' · ' + t.invNo : '')) : (t.splits || []).length > 1 ? esc(t.splits.map(x => x.site).join(' + ')) : esc(t.alloc || t.box || '');
   return `<button class="x-it${t.status === 'Cancelled' ? ' cx' : ''}" data-xopen="${esc(t.id)}"><span class="ic ${t.type === 'EXPENSE' ? '' : tr ? 'tr' : 'in'}">${esc(ic)}</span>
-    <span class="t"><b>${title}</b><small>${esc(t.voucher)} · ${sub} · ${dmy(t.date)}</small><br><span class="x-st ${esc(st)}">${esc(t.status)}</span>${t.reimb ? ' <span class="x-st Approved">Reimbursed</span>' : ''}</span>
+    <span class="t"><b>${title}</b><small>${esc(t.voucher)} · ${sub} · ${dmy(t.date)}</small><br><span class="x-st ${esc(st)}">${esc(t.status)}</span>${t.reimb ? ' <span class="x-st Approved">Reimbursed</span>' : ''}${t.hist ? ' <span class="x-st Old">Old entry</span>' : ''}</span>
     <span class="a ${out ? 'out' : tr ? '' : 'in'}">${tr && xSeesAll() && !out ? '' : out ? '−' : '+'}${aed(t.amount)}</span></button>`;
 }
 /* derived lists: staff advances outstanding, own-pocket entries to reimburse */
@@ -2786,13 +2790,14 @@ function xHome(){
       <div class="x-hand"><div><b>${esc(t.box)} sent you AED ${aed(t.amount)}</b><small>${esc(t.voucher)} · ${dmy(t.date)}${t.remarks ? ' · ' + esc(t.remarks) : ''}</small></div>
         <div class="x-ap-btns" style="grid-template-columns:1fr 1.4fr"><button class="btn danger" data-xdecline="${esc(t.id)}">Not received</button><button class="btn ok" data-xconfirm="${esc(t.id)}">Confirm received</button></div></div>`).join('')}
     ${(b.transitOut || 0) > 0 ? `<div class="x-md">AED ${aed(b.transitOut)} handed over – waiting for the receiver to confirm.</div>` : ''}
+    ${xOutboxHtml()}
+    <div style="display:flex;gap:8px;margin:12px 0 4px"><input id="x-hq" type="search" enterkeyhint="search" placeholder="Search voucher, supplier, staff, project, amount, cheque…" aria-label="Search everything" style="flex:1;min-width:0;margin:0"><button class="btn sec" data-xhsearch style="flex:0 0 auto">Search</button></div>
+    ${xMyDay()}
+    ${xAlertsHtml()}
     <div class="x-stats"><div><b>${aed(sum(live.filter(t => t.date === t0)))}</b><small>Spent today</small></div>
       <div><b>${aed(sum(live.filter(t => t.date.slice(0, 7) === m0)))}</b><small>Spent this month</small></div>
       <div><b>${pend}</b><small>Waiting for MD</small></div></div>
     ${xCanAdd() || xIsAdmin() ? `<div class="x-big">${xCanAdd() ? '<button class="out" data-xscanbill>Scan a bill<small>Photo fills everything</small></button>' : ''}<button class="in" data-x="new">+ New<small>Choose what happened</small></button></div>` : ''}
-    <div style="display:flex;gap:8px;margin:12px 0 4px"><input id="x-hq" type="search" enterkeyhint="search" placeholder="Search voucher, supplier, amount, cheque, invoice, site…" aria-label="Search all entries" style="flex:1;min-width:0;margin:0"><button class="btn sec" data-xhsearch style="flex:0 0 auto">Search</button></div>
-    ${xMyDay()}
-    ${xAlertsHtml()}
     ${(() => {
       const tile =(attr, ic, title, sub) => `<button ${attr} style="--ic:var(${ic})"><b>${title}</b><small>${sub}</small></button>`;
       const sec = (title, tiles) => { const t = tiles.filter(Boolean); return t.length ? `<div class="x-sec">${title}</div><div class="x-tools">${t.join('')}</div>` : ''; };
@@ -3070,7 +3075,7 @@ function xAdv(){
       ${xCanAdd() ? `<label for="xst-mon" style="margin-top:10px">Salary month – for pay, advance and recovery</label><select id="xst-mon">${xStaffMonOpts(L)}</select>` : ''}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">${xCanAdd() ? `<button class="btn" style="flex:1" data-xstpay="${esc(sel.name)}">Pay salary</button><button class="btn sec" style="flex:1" data-xstadv="${esc(sel.name)}">Give advance</button>` : ''}
         ${xCanAdd() && L.advBal > 0 ? `<button class="btn ok" style="flex:1" data-xrecover="${esc(sel.name)}" data-xrecm="1">Advance paid back</button>` : ''}</div>
-      ${tbl}
+      ${tbl ? `<details class="card" style="margin-top:10px"><summary style="cursor:pointer;padding:12px 14px;font-weight:700">Month by month · ${months.length} month${months.length === 1 ? '' : 's'}${(() => { const n = months.filter(r => r.basic && r.bal > 0.5 && r.m < now0).length; return n ? ' · ' + n + ' to pay' : ''; })()}</summary><div style="padding:0 8px 8px">${tbl}</div></details>` : ''}
       ${lines ? `<details class="card" style="margin-top:10px"><summary style="cursor:pointer;padding:12px 14px;font-weight:700">Advance history · AED ${aed(L.advBal)} left</summary><div class="x-list" style="padding:0 8px 8px">${lines}</div></details>` : ''}
       ${setup}
       ${(() => { const all = xStaffTx(sel.name); return all.length ? `<details class="card" style="margin-top:10px"><summary style="cursor:pointer;padding:12px 14px;font-weight:700">Payment history · ${all.length} entries</summary><div class="x-list" style="padding:0 8px 8px">${all.map(t => `<button class="x-it" data-xopen="${esc(t.id)}"><span class="ic ${t.type === 'RECOVERY' ? 'in' : ''}">${t.type === 'RECOVERY' ? 'AR' : /advance/i.test(t.cat || '') ? 'AD' : 'SL'}</span><span class="t"><b>${xStaffTxKind(t)} · ${dmy(t.date)}</b><small>${esc(t.voucher)}${t.item ? ' · ' + esc(t.item) : ''}${L.from && t.date < L.from + '-01' ? ' · before ' + xMonName(L.from) + ' (in opening balance)' : ''}</small></span><span class="a ${t.type === 'EXPENSE' ? 'out' : 'in'}">${aed(t.amount)}</span></button>`).join('')}</div></details>` : ''; })()}
@@ -3308,6 +3313,12 @@ function xSearchAll(q){
   const ql = String(q || '').toLowerCase().trim(); if (!ql) return '';
   const has = a => a.filter(Boolean).join(' ').toLowerCase().includes(ql), G = [];
   const R = (typeof reports !== 'undefined' ? reports : []).filter(r => JSON.stringify(r).toLowerCase().includes(ql) || dmy(r.date).includes(ql)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
+  const P = (X.d.sites || []).filter(s => has([s.code, s.client, s.project, s.plot, s.consultant])).slice(0, 6);
+  if (P.length) G.push(['Projects', P.map(s => `<button class="x-it" data-xsitep="${esc(s.code)}"><span class="ic">${esc(s.code.replace(/\D/g, '').slice(-2))}</span><span class="t"><b>${esc(s.code)}${s.client ? ' · ' + esc(s.client) : ''}</b><small>${esc([s.project, s.plot ? 'Plot ' + s.plot : '', s.status || 'Active'].filter(Boolean).join(' · '))}</small></span></button>`).join('')]);
+  if (xSeesAll()) { const Sp = xSuppliers().filter(p => has([p.name])).slice(0, 6);
+    if (Sp.length) G.push(['Suppliers & subcontractors', Sp.map(p => `<button class="x-it" data-xsuppd="${esc(p.name)}"><span class="ic tr">${esc(p.name.replace(/[^A-Za-z]/g, '').slice(0, 2).toUpperCase())}</span><span class="t"><b>${esc(p.name)}</b><small>${p.bal > 0.5 ? 'We owe AED ' + aed(p.bal) : 'Nothing owed'} · statement</small></span></button>`).join('')]); }
+  const St = xStaffNames().filter(n => has([n])).slice(0, 6);
+  if (St.length) G.push(['Staff', St.map(n => `<button class="x-it" data-xadv="${esc(xKey(n))}"><span class="ic in">${esc(n.slice(0, 2).toUpperCase())}</span><span class="t"><b>${esc(n)}</b><small>Salary, advances, statement</small></span></button>`).join('')]);
   if (R.length) G.push(['Daily Site Reports', R.map(r => `<button class="x-it" data-xdsropen="${esc(r.id)}"><span class="ic in">${esc(String(r.date).slice(8, 10))}</span><span class="t"><b>${dmy(r.date)} · ${esc(r.site)}</b><small>${esc(((r.work || []).map(w => w.text).filter(Boolean)[0] || '').slice(0, 80))}</small></span></button>`).join('')]);
   const D = (X.d.expiries || []).filter(x => has([x.name, x.owner, x.num, x.type])).slice(0, 8); if (D.length) G.push(['Documents', D.map(xDxRow).join('')]);
   const Lt = (X.d.letters || []).filter(l => has([l.no, l.subject, l.to, l.site])).slice(0, 8); if (Lt.length) G.push(['Letters', Lt.map(xLtrRow).join('')]);
@@ -3320,6 +3331,55 @@ function xSearchAll(q){
 function xHomeSearch(){
   const q = (($('x-hq') || {}).value || '').trim(); if (!q) { toast('Type what to search for'); return; }
   X.filt = { month: '', site: '', cat: '', status: '', party: '', q }; X.showCx = false; xGo('list');
+}
+/* ---------- no internet: new entries wait on this phone (outbox) and upload by themselves when the internet is back ---------- */
+const XOUT = 'exp.outbox';
+const xOutbox = () => load(XOUT, []) || [];
+const xNetErr = e => !navigator.onLine || /failed to fetch|networkerror|load failed|network|timed? ?out|internet/i.test(String((e && e.message) || e || ''));
+function xOutAdd(f){ const g = JSON.parse(JSON.stringify(f)); if (g.force) { g._forced = 1; delete g.force; } g._at = Date.now(); delete g._err;
+  const q = xOutbox(); q.push(g); keep(XOUT, q); }
+async function xOutSend(manual){
+  if (xOutSend.busy || !X.pin) return; const q = xOutbox(); if (!q.length) return;
+  if (!navigator.onLine) { if (manual) toast('Still no internet – the entries stay on this phone'); return; }
+  xOutSend.busy = true; let sent = 0; const kept = [];
+  try { for (let i = 0; i < q.length; i++) { const f = q[i];
+      const g = Object.assign({}, f); delete g._at; delete g._forced; delete g._err;
+      try { X.d = await server('expSave', g, X.pin); sent++; }
+      catch (e) { const m = errText(e);
+        if (xNetErr(e)) { kept.push(...q.slice(i)); break; }
+        if (/^DUPLICATE\|/.test(m) && !f._forced) { sent++; continue; }       // the first try did reach the sheet – already saved
+        kept.push(Object.assign(f, { _err: /^DUPLICATE\|/.test(m) ? 'Looks like ' + m.split('|')[1] + ' – check it, then Edit and save again' : m })); } } }
+  finally { keep(XOUT, kept); xOutSend.busy = false; }
+  if (sent) { keep('exp.cache', X.d); toast(sent + ' entr' + (sent > 1 ? 'ies' : 'y') + ' uploaded from this phone'); }
+  if (sent || manual) { if (XVIEWS.has(X.view)) { const y = $('exp').scrollTop; xGo(X.view); $('exp').scrollTop = y; } }
+}
+function xOutboxHtml(){
+  const q = xOutbox(); if (!q.length) return '';
+  return `<div class="card" style="margin:10px 0;border:1.5px solid #f0c36d"><div class="body">
+    <div class="x-vrow" style="align-items:center"><b>⇡ ${q.length} waiting to upload</b><button class="btn sec" data-xoutsend>Upload now</button></div>
+    ${q.map((f, i) => `<div class="x-vrow" style="font-size:13px;border-top:1px solid var(--line);padding:6px 0;align-items:center;gap:6px"><span style="flex:1;min-width:0">${esc(f.item || f.party || f.cat || f.type)} · AED ${aed(toNum(f.amount))} · ${dmy(f.date)}${f._err ? `<br><small style="color:var(--danger)">${esc(f._err)}</small>` : ''}</span>
+      <button class="btn sec" data-xoutedit="${i}">Edit</button><button class="btn sec" data-xoutdel="${i}">Remove</button></div>`).join('')}
+    <small class="hint">Saved on this phone without internet. They upload by themselves when the internet is back – keep the app open for a moment.</small></div></div>`;
+}
+window.addEventListener('online', () => xOutSend());
+setInterval(() => { if (xOutbox().length && navigator.onLine) xOutSend(); }, 60000);
+/* ---------- floating + button (new entry from any list screen) and the Undo bar after saving ---------- */
+const XFABV = new Set(['home', 'list', 'sites', 'site', 'supp', 'suppd', 'adv', 'miss', 'cost', 'pnl', 'docs', 'bank', 'chq', 'reimb', 'count']);
+function xFabSync(){
+  let fb = $('x-fab'); if (!fb) { fb = document.createElement('button'); fb.id = 'x-fab'; fb.className = 'x-fab'; fb.type = 'button'; fb.dataset.x = 'new'; fb.textContent = '+'; fb.setAttribute('aria-label', 'New entry'); fb.title = 'New entry'; $('exp').appendChild(fb); }
+  fb.hidden = !(X.d && X.view && XFABV.has(X.view) && xCanAdd() && !$('x-main').querySelector('.x-save'));
+}
+new MutationObserver(() => { try { xFabSync(); } catch (e) {} }).observe($('x-main'), { childList: true });
+function xUndoShow(t){
+  let u = $('x-undo'); if (!u) { u = document.createElement('div'); u.id = 'x-undo'; u.className = 'x-undo'; u.setAttribute('role', 'status'); $('exp').appendChild(u); }
+  u.innerHTML = `<span>Saved ${esc(t.voucher)} · AED ${aed(t.amount)}</span><button type="button" data-xundo="${esc(t.id)}">Undo</button>`; u.hidden = false;
+  clearTimeout(u._h); u._h = setTimeout(() => { u.hidden = true; }, 10000);
+}
+async function xUndo(id){
+  const u = $('x-undo'); if (u) { clearTimeout(u._h); u.hidden = true; }
+  const t = X.d.txns.find(x => x.id === id); if (!t) return;
+  try { X.d = await server('expCancel', id, 'Undone straight after saving', X.pin); keep('exp.cache', X.d); toast(t.voucher + ' undone – it shows as cancelled'); xGo('home'); }
+  catch (er) { toast(errText(er)); }
 }
 function xList(){
   const d = X.d, F = X.filt;
@@ -3398,7 +3458,7 @@ function xDetail(id){
 function xNew(type, old){
   const last = load('exp.last', {});
   X.f = old ? JSON.parse(JSON.stringify(old)) : { type, date: today(), alloc: type === 'EXPENSE' || type === 'BILL' ? last.alloc || '' : '', cat: last.cat || '',
-    method: type === 'RECOVERY' ? 'Salary deduction' : type === 'CLIENT RECEIPT' ? 'Bank transfer' : 'Cash',
+    method: type === 'RECOVERY' ? 'Salary deduction' : type === 'CLIENT RECEIPT' ? 'Bank transfer' : type === 'EXPENSE' && last.method ? last.method : 'Cash',
     box: xBox(), receipts: [], source: type === 'BANK' ? 'Cash deposit' : '', toBox: '', staff: X.preStaff || '', lines: [],
     bank: xBankNames().length === 1 ? xBankNames()[0] : '' };
   if (old && old._auto) { X.f.splits = []; X.f.splitOn = false; delete X.f._auto; }   // labour shares by attendance are worked out, not saved
@@ -3620,11 +3680,12 @@ async function xSave(){
     if (/^\d{4}-\d{2}$/.test(f.salMon || '') && (f.type === 'RECOVERY' || (f.staff && /salar|wage|advance/i.test(f.cat || '')))) f.item = xItemMonth(f);   // the month is kept in the item text
     const before = new Set((X.d.txns || []).map(t => t.id));
     X.d = await server('expSave', f, X.pin); keep('exp.cache', X.d); keep(DRAFT_EXP, null);
-    if (f.type === 'EXPENSE') keep('exp.last', { alloc: f.alloc, cat: f.cat });
+    if (f.type === 'EXPENSE') keep('exp.last', { alloc: f.alloc, cat: f.cat, method: /^(Cash|Card|Bank transfer)$/.test(f.method || '') ? f.method : '' });
     toast(f.id ? 'Changes saved' : ({ EXPENSE: f.onAcct ? 'Payment saved – supplier account updated' : 'Expense saved', BILL: 'Bill saved – added to the statement', 'CLIENT RECEIPT': 'Client receipt saved', BANK: 'Bank entry saved', TRANSFER: 'Handover sent', RECOVERY: 'Recovery saved' })[f.type] || 'Cash received saved');
     X.f = null; const rt = X.returnTo; X.returnTo = null;
     // a new entry: show it and open its voucher straight away (not inside a statement check, where several are added in a row)
     const added = !f.id && !rt ? X.d.txns.find(t => !before.has(t.id) && t.type === f.type && t.by === X.d.user.name) : null;
+    if (added && !f.mrId) setTimeout(() => xUndoShow(added), 300);
     if (f.mrId) {                                         // bill entered from a material request: link it, back to the request
       if (added) { try { X.d = await server('expMrAction', f.mrId, 'bill', { txId: added.id }, X.pin); keep('exp.cache', X.d); toast('Bill saved and linked'); } catch (er) { toast(errText(er)); } }
       X.mrId = f.mrId; xGo('mrd'); return; }
@@ -3638,6 +3699,9 @@ async function xSave(){
       if (await ask(`This looks like a duplicate of ${v} (${what}) – same date, same party and same amount.\n\nSave it anyway?`, 'Save anyway')) { f.force = true; return xSave(); }
       err.textContent = 'Not saved – possible duplicate of ' + v + '.'; return;
     }
+    if (!f.id && xNetErr(e) && !(f.receipts || []).some(p => p.uploading)) {   // no internet: keep it on this phone, upload later
+      xOutAdd(f); keep(DRAFT_EXP, null); X.f = null; X.returnTo = null;
+      toast('No internet – saved on this phone. It uploads by itself when the internet is back.'); xGo('home'); return; }
     err.textContent = m; btn.disabled = false; btn.textContent = 'Try again'; err.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }
 }
@@ -3731,6 +3795,11 @@ function xAlerts(){
   if (mrLate.length) a.push({ mrs: 'open', lvl: 'bad', t: `${mrLate.length} material deliver${mrLate.length > 1 ? 'ies' : 'y'} late`, s: mrLate.slice(0, 3).map(m => m.no + ' needed ' + dmy(m.needBy)).join(' · ') });
   if (xSeesAll() && box && !/^TEST/i.test(box) && t0 >=(d.settings.goLive || '') && !(d.counts || []).some(c => c.box === box && c.date === t0))
     a.push({ go: 'count', t: 'Cash not counted today', s: 'Count ' + box + ' before you finish the day' });
+  // salary of finished months still to pay (staff with a monthly salary set)
+  if (xSeesAll() && (d.staffInfo || []).some(s => +s.salary)) { try {
+    const due = xStaffNames().map(n => ({ n, p: xStaffLedger(n).pending || 0 })).filter(x => x.p > 0.5).sort((x, y) => y.p - x.p);
+    if (due.length) a.push({ go: 'adv', t: `Salary to pay · ${due.length} staff`, s: 'AED ' + aed(xr2(due.reduce((s, x) => s + x.p, 0))) + ' · ' + due.slice(0, 3).map(x => x.n.split(' ')[0] + ' ' + aed(x.p)).join(' · ') });
+  } catch (e) {} }
   return a;
 }
 /* "My today" – a site engineer's checklist for the day (report, receipts, handovers, cash count) */
@@ -3753,7 +3822,7 @@ function xMyDay(){
     ${box ? row(counted, counted ? 'Cash counted today' : 'Cash not counted yet', 'In your box: AED ' + aed(bal), counted ? '' : 'data-x="count"') : ''}
   </div></div>`;
 }
-const xAlertsHtml = () => { const a = xAlerts(); return a.length ? `<div class="x-sec">Reminders</div><div class="x-al">${a.map(x =>
+const xAlertsHtml = () => { const a = xAlerts(); return a.length ? `<div class="x-sec">Needs you today</div><div class="x-al">${a.map(x =>
   `<button class="${x.lvl || ''}" ${x.cost ? 'data-xcostall' : x.dxs ? 'data-xdxs' : x.sns != null ? `data-xsns="${esc(x.sns)}"` : x.mrs ? `data-xmrs="${x.mrs}"` : x.go ? `data-x="${x.go}"` : `data-xfs="${esc(x.fs)}"`}><b>${esc(x.t)}</b><small>${esc(x.s)}</small></button>`).join('')}</div>` : ''; };
 function xMiss(){
   const list = xMissing(), me = X.d.user.name;
@@ -4931,11 +5000,14 @@ function xProjOverview(code, reps, L){
   const daysSince = r0 ? xDaysBetween(r0.date, today()) : null;
   let money = '';
   if (all) { const m = xSiteMoney(code), P = xPnlData('').S[code] || {}, pct = m.cert ? +m.cert.data.pct || 0 : 0, rev = (s.contract || 0) + (s.variations || 0);
-    money = `${rev ? `<div class="card" style="margin-bottom:10px"><div class="body"><div class="x-vrow"><span>Contract (with variations)</span><b>AED ${aed(rev)}</b></div>
+    const B = xBudState().find(x => x.site === code), share = t => (t.splits || []).length ? +((t.splits.find(x => x.site === code) || {}).amount || 0) : t.alloc === code ? t.amount : 0;
+    let owe = 0; X.d.txns.forEach(t => { if (/Cancelled|Rejected/.test(t.status)) return; if (t.type === 'BILL') owe += share(t); else if (t.type === 'EXPENSE' && t.onAcct) owe -= share(t); }); owe = Math.max(0, xr2(owe));
+    money = `${B ? `<button class="card" data-xsite="${esc(code)}" style="display:block;width:100%;text-align:left;margin-bottom:10px;border:0;cursor:pointer"><div class="body"><div class="x-vrow"><span>Budget used</span><b class="${B.pct >= 100 ? 'neg' : ''}">${B.pct}%</b></div>${xBar(B.g, B.b)}
+        <small class="hint">AED ${aed(B.g)} of ${aed(B.b)} · ${B.pct >= 100 ? 'over by AED ' + aed(B.g - B.b) : 'AED ' + aed(B.b - B.g) + ' left'} · tap for the cost sheet</small></div></button>` : ''}
+      <div class="x-stats" style="margin-bottom:8px"><div><b class="${owe > 0.5 ? 'neg' : ''}">${aed(owe)}</b><small>Suppliers owed (this project)</small></div><div><b>${aed(P.cost || 0)}</b><small>Spent</small></div><div><b class="${(P.profit || 0) < 0 ? 'neg' : ''}">${(P.profit || 0) < 0 ? '−' : ''}${aed(Math.abs(P.profit || 0))}</b><small>Profit so far</small></div></div>
+      ${rev ? `<div class="card" style="margin-bottom:10px"><div class="body"><div class="x-vrow"><span>Contract (with variations)</span><b>AED ${aed(rev)}</b></div>
         <div class="x-vrow"><span>Work done (last certificate)</span><b>${pct}%</b></div>${xBar(pct, 100)}</div></div>` : ''}
-      <div class="x-stats"><div><b>${aed(m.inv)}</b><small>Invoiced</small></div><div><b>${aed(m.rec)}</b><small>Received</small></div><div><b class="${m.due > 0 ? 'neg' : ''}">${aed(m.due)}</b><small>Still due</small></div></div>
-      <div class="x-stats" style="margin-top:8px"><div><b>${aed(P.income || 0)}</b><small>Income (excl. VAT)</small></div><div><b>${aed(P.cost || 0)}</b><small>Costs</small></div>
-        <div><b class="${(P.profit || 0) < 0 ? 'neg' : ''}">${(P.profit || 0) < 0 ? '−' : ''}${aed(Math.abs(P.profit || 0))}</b><small>Profit</small></div></div>`; }
+      <div class="x-stats"><div><b>${aed(m.inv)}</b><small>Invoiced</small></div><div><b>${aed(m.rec)}</b><small>Received</small></div><div><b class="${m.due > 0 ? 'neg' : ''}">${aed(m.due)}</b><small>Still due</small></div></div>`; }
   const sch = xSch(code), sst = sch ? xSchStats(sch) : null;
   const alerts = [
     sst && sst.diff < -5 ? `Behind schedule: ${sst.actual}% done, ${sst.plan}% planned by today${sst.late.length ? ' · ' + sst.late.length + ' late activit' + (sst.late.length > 1 ? 'ies' : 'y') : ''}.` : '',
@@ -4946,14 +5018,13 @@ function xProjOverview(code, reps, L){
       return ex.length || so.length ? [ex.length ? ex.map(x => x.type).join(', ') + ' EXPIRED' : '', so.length ? so.map(x => x.type + ' ' + xDxWhen(x)).join(', ') : ''].filter(Boolean).join(' · ') + ' – renew in Documents & expiry.' : ''; })(),
     (() => { if (!all) return ''; const nd = xDlvMatch().noDel.filter(t => t.alloc === code || (t.splits || []).some(s => s.site === code)); return nd.length ? `${nd.length} material bill${nd.length > 1 ? 's' : ''} with no delivery in the Daily Reports (Bill vs delivery).` : ''; })(),
     (() => { const ps = xPs(code), rd = ps ? (ps.stages || []).filter(st => xPsReady(code, st)) : []; return rd.length ? `Ready to claim: ${rd.map(st => st.name).join(', ')} – the linked work is done (Money → Payment schedule).` : ''; })()].filter(Boolean);
-  return `${alerts.map(a => `<div class="x-warn" style="margin-bottom:8px">${esc(a)}</div>`).join('')}
+  return `${money}${alerts.map(a => `<div class="x-warn" style="margin-bottom:8px">${esc(a)}</div>`).join('')}
     <div class="x-big"><button class="in" data-xdsr="${esc(code)}">${r0 && r0.date === today() ? "Open today's report" : "Today's Daily Report"}<small>${r0 && r0.date === today() ? '✓ started' : 'Not done yet'}</small></button>
       <button class="out" data-xltrsitenew="${esc(code)}">+ Letter / report<small>EOT, NCR, RFI…</small></button></div>
     ${sst ? `<button class="card" data-xptab="prog" style="display:block;width:100%;text-align:left;margin:10px 0;border:0;cursor:pointer"><div class="body">
         <div class="x-vrow"><span>Work done (programme)</span><b>${sst.actual}% <small class="hint">· planned ${sst.plan}%</small></b></div>${xBar(sst.actual, 100)}
         <small class="hint">Finish ${dmy(sst.finish)}${s.eot ? ' · EOT +' + s.eot + ' days → ' + dmy(xAddDays(sst.finish, s.eot)) : ''} · ${sst.diff >= 0 ? 'on / ahead of schedule' : 'behind by ' + (-sst.diff) + '%'} · tap for progress & Gantt</small></div></button>`
       : `<button class="btn sec" data-xptab="prog" style="width:100%;margin:10px 0">Set up progress & Gantt for this project</button>`}
-    ${money}
     <div class="x-stats" style="margin-top:8px"><div><b>${reps.length}</b><small>Daily reports</small></div><div><b>${wk.reduce((n, r) => n + xRepMen(r), 0)}</b><small>Man-days, last 7 days</small></div>
       <div><b>${r0 ? xRepMen(r0) : 0}</b><small>Men on ${r0 ? dmy(r0.date) : '–'}</small></div></div>
     ${r0 ? `<div class="x-sec">Latest work done · ${dmy(r0.date)}</div><div class="card"><div class="body">${(r0.work || []).filter(w => w.text).map(w => `<div class="x-vrow" style="display:block">• ${esc(w.text)}</div>`).join('') || '<p class="hint">No work summary written.</p>'}</div></div>` : ''}
@@ -7345,6 +7416,12 @@ async function xClick(e, b){
     return;
   }
   if ('xhsearch' in D) return xHomeSearch();
+  if ('xoutsend' in D) return xOutSend(true);
+  if (D.xoutedit != null) { const q = xOutbox(), f = q[+D.xoutedit]; if (!f) return; q.splice(+D.xoutedit, 1); keep(XOUT, q);
+    delete f._err; delete f._at; delete f._forced; xNew(f.type, f); toast('Taken off the waiting list – check it and tap Save'); return; }
+  if (D.xoutdel != null) { if (!await ask('Remove this entry from the phone? It was never uploaded, so it will be lost.', 'Remove')) return;
+    const q = xOutbox(); q.splice(+D.xoutdel, 1); keep(XOUT, q); xHome(); return; }
+  if (D.xundo) return xUndo(D.xundo);
   if (D.xweek) { X.siteCode = D.xweek; X.wkMon = xWkMon(today()); return xGo('weekly'); }
   if (D.xwkmove) { X.wkMon = xAddDays(X.wkMon, +D.xwkmove); if (X.wkMon > xWkMon(today())) X.wkMon = xWkMon(today()); xWeekly(X.siteCode); return; }
   if ('xwkprint' in D) { b.disabled = true; try { await xWkPrint(X.siteCode); } finally { b.disabled = false; } return; }
@@ -7883,7 +7960,7 @@ window.XPUSH_LOG=[];window.xPushLog=function(m){try{XPUSH_LOG.push(new Date().to
 OneSignalDeferred.push(async function(OneSignal){try{await OneSignal.init({appId:'4f20169d-1365-467f-9a03-de44ccb38633',serviceWorkerPath:'OneSignalSDKWorker.js',serviceWorkerParam:{scope:'/'},notifyButton:{enable:false},promptOptions:{autoPrompt:false}});window.XPUSH=OneSignal;xPushLog('ready');
 try{OneSignal.User.PushSubscription.addEventListener('change',function(e){var c=e&&e.current||{};xPushLog('sub change: optedIn='+c.optedIn+' token='+(c.token?'yes':'no')+' id='+(c.id?String(c.id).slice(0,8):'-'));});}catch(e){}
 try{OneSignal.Notifications.addEventListener('permissionChange',function(p){xPushLog('permission: '+p);});}catch(e){}
-if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612041527';
+if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612041932';
 (function(){var hadSW='serviceWorker' in navigator&&navigator.serviceWorker.controller,re=false;
 if('serviceWorker' in navigator){navigator.serviceWorker.register('OneSignalSDKWorker.js');
  navigator.serviceWorker.addEventListener('controllerchange',function(){if(hadSW&&!re){re=true;location.reload();}});}
