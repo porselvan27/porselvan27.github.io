@@ -2905,7 +2905,8 @@ function xAdv(){
       ${tbl}
       ${lines ? `<details class="card" style="margin-top:10px"><summary style="cursor:pointer;padding:12px 14px;font-weight:700">Advance history · AED ${aed(L.advBal)} left</summary><div class="x-list" style="padding:0 8px 8px">${lines}</div></details>` : ''}
       ${setup}
-      <div class="x-save"><div><button class="btn sec" data-xadvback>Back</button></div></div>`;
+      ${(() => { const all = xStaffTx(sel.name); return all.length ? `<details class="card" style="margin-top:10px"><summary style="cursor:pointer;padding:12px 14px;font-weight:700">Payment history · ${all.length} entries</summary><div class="x-list" style="padding:0 8px 8px">${all.map(t => `<button class="x-it" data-xopen="${esc(t.id)}"><span class="ic ${t.type === 'RECOVERY' ? 'in' : ''}">${t.type === 'RECOVERY' ? 'AR' : /advance/i.test(t.cat || '') ? 'AD' : 'SL'}</span><span class="t"><b>${xStaffTxKind(t)} · ${dmy(t.date)}</b><small>${esc(t.voucher)}${t.item ? ' · ' + esc(t.item) : ''}${L.from && t.date < L.from + '-01' ? ' · before ' + xMonName(L.from) + ' (in opening balance)' : ''}</small></span><span class="a ${t.type === 'EXPENSE' ? 'out' : 'in'}">${aed(t.amount)}</span></button>`).join('')}</div></details>` : ''; })()}
+      <div class="x-save"><div><button class="btn sec" data-xadvback>Back</button><button class="btn" data-xststmt="${esc(sel.name)}">Statement · Print / WhatsApp</button></div></div>`;
     return;
   }
   { const all = xStaffNames().map(n => Object.assign({ n }, xStaffLedger(n)));
@@ -6551,6 +6552,30 @@ function xLtrPrint(l){
     ${resp}`, { mh: true });
 }
 /* printable statement of account (A4, letterhead) */
+/* every salary / advance / recovery of one staff member, any date (newest first) – history in the app and on the statement */
+const xStaffTx = name => X.d.txns.filter(t => xKey(t.staff) === xKey(name) && !/Cancelled|Rejected/.test(t.status) && (xIsSal(t) || t.type === 'RECOVERY' || (t.type === 'EXPENSE' && /advance/i.test(t.cat || ''))))
+  .sort((a, b) => b.date.localeCompare(a.date) || String(b.voucher).localeCompare(String(a.voucher)));
+const xStaffTxKind = t => t.type === 'RECOVERY' ? (/deduct/i.test(t.method || '') ? 'Advance cut from salary' : 'Advance paid back (cash)') : /advance/i.test(t.cat || '') ? 'Advance given' : 'Salary paid';
+/* staff salary statement: month by month + every payment – Print / PDF, Share on WhatsApp, Sign & stamp from the document bar */
+function xStaffStmtPrint(name){
+  const L = xStaffLedger(name), all = xStaffTx(name), start = L.from ? L.from + '-01' : '', oRem = xr2(L.open - L.openPaid);
+  const months = L.rows.filter(r => r.basic || r.paid || r.ded || r.list.length).slice().reverse();
+  const mrow = r => `<tr><td>${xMonName(r.m)}${r.m === today().slice(0, 7) ? ' (so far)' : ''}</td><td>${[r.nd < 30 && r.basic ? r.nd + ' days' : '', r.abs ? 'absent ' + r.abs + ' d' : '', r.otH ? 'OT ' + r.otH + ' h' : ''].filter(Boolean).join(' · ')}</td>
+    <td class="n">${r.basic ? aed(r.total) : '–'}</td><td class="n">${aed(xr2(r.paid + r.ded))}</td><td class="n">${r.basic ? aed(r.bal) : '–'}</td></tr>`;
+  const hrow = t => `<tr><td>${dmy(t.date)}</td><td>${esc(t.voucher)}</td><td>${xStaffTxKind(t)}${t.item ? ' · ' + esc(t.item) : ''}${start && t.date < start ? ' <i>(before ' + xMonName(L.from) + ' – in opening balance)</i>' : ''}</td><td class="n">${aed(t.amount)}</td></tr>`;
+  lhPrint('STAFF SALARY STATEMENT', [['Staff member', esc(name)], ['Date', dmy(today())], ['Salary still to pay', 'AED ' + aed(Math.max(0, L.pending || 0))]],
+    `<div class="lh-grid"><div class="lh-card"><small>${L.type === 'Site' ? 'Site labour' : 'Office staff'}</small><b>${esc(name)}</b><div>Monthly salary: AED ${L.sal ? aed(L.sal) : '–'}</div><div>${L.from ? 'Counted from ' + xMonName(L.from) : ''}</div></div>
+      <div class="lh-card"><small>Summary</small><div>Salary still to pay: <b style="display:inline">AED ${aed(Math.max(0, L.pending || 0))}</b></div><div>Advance to recover: <b style="display:inline">AED ${aed(L.advBal)}</b></div>${L.pending < -0.5 ? `<div>Paid more than earned: AED ${aed(-L.pending)}</div>` : ''}</div></div>
+    <div class="lh-sec">Month by month</div>
+    <table class="lh-tb"><tr><th>Month</th><th>Details</th><th class="n">Earned (AED)</th><th class="n">Paid (AED)</th><th class="n">To pay (AED)</th></tr>
+      ${L.open || L.openPay.length ? `<tr><td>Opening balance</td><td>owed before ${L.from ? xMonName(L.from) : 'the start'}</td><td class="n">${aed(L.open)}</td><td class="n">${aed(L.openPaid)}</td><td class="n">${aed(oRem)}</td></tr>` : ''}
+      ${months.map(mrow).join('') || '<tr><td colspan="5">No months yet</td></tr>'}</table>
+    ${lhTot([L.open ? ['Opening balance', aed(L.open)] : null, ['Earned (finished months)', aed(L.rows.filter(r => r.m < today().slice(0, 7)).reduce((s, r) => s + r.total, 0))], ['Salary paid / cut', '(' + aed(L.paidAll + L.rows.reduce((s, r) => s + r.ded, 0)) + ')', 'neg'], ['Salary still to pay', 'AED ' + aed(Math.max(0, L.pending || 0)), 'grand']])}
+    <div class="lh-sec">Payment history</div>
+    <table class="lh-tb"><tr><th>Date</th><th>Voucher</th><th>Details</th><th class="n">AED</th></tr>${all.map(hrow).join('') || '<tr><td colspan="4">No payments</td></tr>'}</table>
+    <p class="lh-note">Absent day = salary ÷ 30. Overtime hour = salary ÷ 30 ÷ 8. ${L.type === 'Site' ? 'Attendance from the Daily Site Reports.' : 'Full salary unless absent days are entered.'}</p>
+    ${lhSig([['Prepared by', X.d.user.name], ['Approved by (MD)', ''], ['Received by ' + name, 'Signature & date']])}`);
+}
 function xStmtPrint(name){
   const L = xLedger(name), p = L.p, A = L.age;
   const rows = L.rows.map(r => { const t = r.t, both = r.bill && r.paid;
@@ -6566,7 +6591,7 @@ function xStmtPrint(name){
     ${lhTot([['Opening balance', aed(L.opening)], ['Total bills', aed(L.billed)], ['Total paid', '(' + aed(L.paid) + ')', 'neg'], [L.bal < 0 ? 'Paid in advance' : 'Balance we owe', 'AED ' + aed(Math.abs(L.bal)), 'grand']])}
     ${L.bal > 0.5 ? `<p class="lh-note">Ageing of the balance: 0–30 days ${aed(A.a30)} · 31–60 days ${aed(A.a60)} · 61–90 days ${aed(A.a90)} · over 90 days ${aed(A.a90p)}</p>` : ''}
     <p class="lh-note">Please check this statement and tell us of any difference within 7 days.</p>
-    ${lhSig([['Prepared by', X.d.user.name], ['Checked by', ''], ['Confirmed by ' + L.name, '']])}`);
+    ${lhSig([['Prepared by', X.d.user.name], ['For Al Tarwi Building Contracting', 'Authorised signatory'], ['Confirmed by ' + L.name, '']])}`);
 }
 function xSuppMatch(){
   const sr = X.sr, E = xSuppEntries(sr.party).slice().reverse(), uA = new Set(), uB = new Set();
@@ -7217,6 +7242,7 @@ async function xClick(e, b){
   if (D.xadv) { X.advSel = D.xadv; xAdv(); $('exp').scrollTop = 0; return; }
   if ('xadvback' in D) { X.advSel = ''; xAdv(); return; }
   if ('xadvprint' in D) return xAdvPrint();
+  if (D.xststmt) return xStaffStmtPrint(D.xststmt);
   if (D.xrecover) { const mm = D.xrecm ? ($('xst-mon') || {}).value || '' : ''; X.preStaff = D.xrecover; if (mm) X.preRec = { salMon: mm, item: 'Advance cut ' + xMonName(mm) + ' – ' + D.xrecover }; X.advSel = ''; return xNew('RECOVERY'); }
   if (D.xreimb) {
     const p = D.xreimb, ids = xToReimb().filter(t => t.by === p).map(t => t.id), sum = xToReimb().filter(t => t.by === p).reduce((s, t) => s + (+t.amount || 0), 0);
@@ -7557,7 +7583,7 @@ window.XPUSH_LOG=[];window.xPushLog=function(m){try{XPUSH_LOG.push(new Date().to
 OneSignalDeferred.push(async function(OneSignal){try{await OneSignal.init({appId:'4f20169d-1365-467f-9a03-de44ccb38633',serviceWorkerPath:'OneSignalSDKWorker.js',serviceWorkerParam:{scope:'/'},notifyButton:{enable:false},promptOptions:{autoPrompt:false}});window.XPUSH=OneSignal;xPushLog('ready');
 try{OneSignal.User.PushSubscription.addEventListener('change',function(e){var c=e&&e.current||{};xPushLog('sub change: optedIn='+c.optedIn+' token='+(c.token?'yes':'no')+' id='+(c.id?String(c.id).slice(0,8):'-'));});}catch(e){}
 try{OneSignal.Notifications.addEventListener('permissionChange',function(p){xPushLog('permission: '+p);});}catch(e){}
-if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612041415';
+if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612041440';
 (function(){var hadSW='serviceWorker' in navigator&&navigator.serviceWorker.controller,re=false;
 if('serviceWorker' in navigator){navigator.serviceWorker.register('OneSignalSDKWorker.js');
  navigator.serviceWorker.addEventListener('controllerchange',function(){if(hadSW&&!re){re=true;location.reload();}});}
