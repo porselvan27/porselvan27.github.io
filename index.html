@@ -2788,7 +2788,7 @@ function xLabourSplits(d){
     const C = {};
     d.txns.forEach(t => { if (!xIsSal(t) || !t.staff || /Cancelled|Rejected/.test(t.status) || (t.splits || []).length || !(+t.amount > 0)) return;
       const k = xKey(t.staff), c = C[k] || (C[k] = (() => { const info = (d.staffInfo || []).find(s => xKey(s.name) === k) || {}, A = xStaffAtt(k, xKey(info.alias || t.staff), R); return { info, A, type: xStaffType(info, A) }; })());
-      if (c.type !== 'Site') return;
+      if (c.type !== 'Site' || xPayMonth(t) < XATT_FROM) return;
       const pm = xPayMonth(t), ov = t.alloc || 'Company / HR', S = {}; let n = 0;
       Object.keys(c.A).forEach(dd => { if (dd.slice(0, 7) !== pm) return; const ss = Object.keys(c.A[dd].sites); if (!ss.length) return; n++; ss.forEach(s => { const key = s || ov; S[key] = (S[key] || 0) + 1 / ss.length; }); });
       if (!n) return;
@@ -2799,8 +2799,9 @@ function xLabourSplits(d){
     d._lt = d.txns; d._lr = R; d._ls = d.staffInfo;
   } finally { xLabourSplits.busy = false; }
 }
+const XATT_FROM = '2026-12';   // salary from site-report attendance starts here – older months were not reported every day (use the opening balance)
 function xStaffLedger(name){
-  const k = xKey(name), info = (X.d.staffInfo || []).find(s => xKey(s.name) === k) || {}, sal = +info.salary || 0, t0 = today().slice(0, 7), M = {};
+  const k = xKey(name), info0 = (X.d.staffInfo || []).find(s => xKey(s.name) === k) || {}, info = Object.assign({}, info0, { from: info0.from && info0.from > XATT_FROM ? info0.from : XATT_FROM }), sal = +info.salary || 0, t0 = today().slice(0, 7), M = {};
   const start = info.from ? info.from + '-01' : '', adj = info.adj || {}, A = xStaffAtt(k, xKey(info.alias || name), typeof reports !== 'undefined' ? reports : []), type = xStaffType(info, A);
   const openPay = [];
   X.d.txns.forEach(t => { if (/Cancelled|Rejected/.test(t.status) || xKey(t.staff) !== k) return;
@@ -7544,7 +7545,7 @@ window.XPUSH_LOG=[];window.xPushLog=function(m){try{XPUSH_LOG.push(new Date().to
 OneSignalDeferred.push(async function(OneSignal){try{await OneSignal.init({appId:'4f20169d-1365-467f-9a03-de44ccb38633',serviceWorkerPath:'OneSignalSDKWorker.js',serviceWorkerParam:{scope:'/'},notifyButton:{enable:false},promptOptions:{autoPrompt:false}});window.XPUSH=OneSignal;xPushLog('ready');
 try{OneSignal.User.PushSubscription.addEventListener('change',function(e){var c=e&&e.current||{};xPushLog('sub change: optedIn='+c.optedIn+' token='+(c.token?'yes':'no')+' id='+(c.id?String(c.id).slice(0,8):'-'));});}catch(e){}
 try{OneSignal.Notifications.addEventListener('permissionChange',function(p){xPushLog('permission: '+p);});}catch(e){}
-if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612041334';
+if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612041400';
 (function(){var hadSW='serviceWorker' in navigator&&navigator.serviceWorker.controller,re=false;
 if('serviceWorker' in navigator){navigator.serviceWorker.register('OneSignalSDKWorker.js');
  navigator.serviceWorker.addEventListener('controllerchange',function(){if(hadSW&&!re){re=true;location.reload();}});}
