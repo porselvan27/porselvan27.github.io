@@ -2370,6 +2370,7 @@ addEventListener('popstate', () => {
 
 /* =================== EXPENSES (Phase 1) =================== */
 const X = { pin: load('exp.pin', ''), d: load('exp.cache', null), view: 'home', f: null, stack: [], filt: { month: '', site: '', cat: '', status: '', q: '' } };
+(() => { let d0 = X.d; Object.defineProperty(X, 'd', { enumerable: true, set(v){ d0 = v; }, get(){ if (d0) { try { xLabourSplits(d0); } catch (e) {} } return d0; } }); })();   // site labour salary → shared to sites by attendance
 const XSRC = ['Online transfer from company account', 'ATM withdrawal', 'Cash from MD', 'Cash from client', 'Other'];
 const XOWNTR = 'Transfer from my own account (company cash)';   // company cash in hand, sent from the person's own bank → out of their cash box
 const XPAY = ['Cash', XOWNTR, 'Bank transfer', 'Cheque', 'Company card', 'Personal card / own pocket'];
@@ -2737,32 +2738,78 @@ function xCount(){
 /* ---------- staff advances ledger ---------- */
 /* staff account: monthly salary due (from the month set) − salary paid − salary deductions = salary pending; advances given − recovered = advance balance */
 const xNextMon = m => { const [y, mo] = m.split('-').map(Number); return mo === 12 ? (y + 1) + '-01' : y + '-' + String(mo + 1).padStart(2, '0'); };
+/* salary paid = only salary / wages categories (fuel, tickets etc. with a staff name are NOT salary) */
+const xIsSal = t => t.type === 'EXPENSE' && /salar|wage/i.test(t.cat || '') && !/advance/i.test(t.cat || '');
+const XMONS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+/* which month a salary payment is FOR: the month written in the item ("October salary", "Salary Oct 2026"), else the payment date's month */
+function xPayMonth(t){
+  const d = String(t.date || '').slice(0, 7), m = String(t.item || '').toLowerCase().match(/\b(january|february|march|april|may|june|july|august|september|sept|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec)\b\.?[\s\-\/,']*(\d{4})?/);
+  if (!m || !/^\d{4}-\d{2}$/.test(d)) return d;
+  const mi = String(XMONS.indexOf(m[1].slice(0, 3)) + 1).padStart(2, '0'); let y = m[2] ? +m[2] : +d.slice(0, 4);
+  if (!m[2] && y + '-' + mi > d) y--;                                   // "October salary" paid in Feb → last October
+  return y + '-' + mi;
+}
+const xPrevMon = m => { const [y, mo] = m.split('-').map(Number); return mo === 1 ? (y - 1) + '-12' : y + '-' + String(mo - 1).padStart(2, '0'); };
+/* attendance of one person from the Daily Site Reports, per day: present / absent, overtime, sites worked */
+function xStaffAtt(k, ak, R){
+  const A = {};
+  (R || []).forEach(r => { const d = String(r.date || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
+    (r.co || []).forEach(x => { if (x.v !== 2 || (xKey(x.name) !== k && xKey(x.name) !== ak)) return; const a = A[d] || (A[d] = { pr: false, ab: false, ot: 0, sites: {} });
+      if (x.status === 'Absent') a.ab = true; else { a.pr = true; a.ot += num(x.ot); a.sites[normSite(r.site)] = 1; } }); });
+  return A;
+}
+const xStaffType = (info, A) => info.type || (Object.keys(A).length ? 'Site' : 'Office');   // not in any site report → office staff
+/* site labour salary → site cost, split by the days worked on each site that month (+ office days → overhead). Office staff stay in overhead. */
+function xLabourSplits(d){
+  const R = typeof reports !== 'undefined' ? reports : [];
+  if (!d || !Array.isArray(d.txns) || xLabourSplits.busy || (d._lt === d.txns && d._lr === R && d._ls === d.staffInfo)) return;
+  xLabourSplits.busy = true;
+  try {
+    d.txns.forEach(t => { if (t._auto) { t.splits = []; delete t._auto; } });
+    const C = {};
+    d.txns.forEach(t => { if (!xIsSal(t) || !t.staff || /Cancelled|Rejected/.test(t.status) || (t.splits || []).length || !(+t.amount > 0)) return;
+      const k = xKey(t.staff), c = C[k] || (C[k] = (() => { const info = (d.staffInfo || []).find(s => xKey(s.name) === k) || {}, A = xStaffAtt(k, xKey(info.alias || t.staff), R); return { info, A, type: xStaffType(info, A) }; })());
+      if (c.type !== 'Site') return;
+      const pm = xPayMonth(t), ov = t.alloc || 'Company / HR', S = {}; let n = 0;
+      Object.keys(c.A).forEach(dd => { if (dd.slice(0, 7) !== pm) return; const ss = Object.keys(c.A[dd].sites); if (!ss.length) return; n++; ss.forEach(s => { const key = s || ov; S[key] = (S[key] || 0) + 1 / ss.length; }); });
+      if (!n) return;
+      const ovh = +((c.info.adj || {})[pm] || {}).ovh || 0; if (ovh) S[ov] = (S[ov] || 0) + ovh;
+      const parts = Object.keys(S), W = n + ovh; let left = xr2(t.amount);
+      t.splits = parts.map((s, i) => { const a = i === parts.length - 1 ? left : xr2(t.amount * S[s] / W); left = xr2(left - a); return { site: s, amount: a }; });
+      t._auto = true; });
+    d._lt = d.txns; d._lr = R; d._ls = d.staffInfo;
+  } finally { xLabourSplits.busy = false; }
+}
 function xStaffLedger(name){
   const k = xKey(name), info = (X.d.staffInfo || []).find(s => xKey(s.name) === k) || {}, sal = +info.salary || 0, t0 = today().slice(0, 7), M = {};
-  const ak = xKey(info.alias || name), start = info.from ? info.from + '-01' : '';   // name used in the site reports · payments before the start month are already in the opening balance
-  X.d.txns.forEach(t => { if (/Cancelled|Rejected/.test(t.status) || xKey(t.staff) !== k || (start && String(t.date) < start)) return;
-    const m = M[String(t.date).slice(0, 7)] || (M[String(t.date).slice(0, 7)] = { paid: 0, adv: 0, ded: 0, cash: 0 });
-    if (t.type === 'EXPENSE' && /advance/i.test(t.cat || '')) m.adv += t.amount;
-    else if (t.type === 'EXPENSE') m.paid += t.amount;                                  // salary / wages paid to this person
-    else if (t.type === 'RECOVERY') { if (/deduct/i.test(t.method || '')) m.ded += t.amount; else m.cash += t.amount; } });
-  // attendance from the Daily Site Reports: absent days and overtime hours per month (a day counts absent only if not present in any report that day)
-  const A = {};
-  (typeof reports !== 'undefined' ? reports : []).forEach(r => { const d = String(r.date || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
-    (r.co || []).forEach(x => { if (x.v !== 2 || (xKey(x.name) !== k && xKey(x.name) !== ak)) return; const a = A[d] || (A[d] = { pr: false, ab: false, ot: 0 });
-      if (x.status === 'Absent') a.ab = true; else { a.pr = true; a.ot += num(x.ot); } }); });
-  const att = {}; Object.keys(A).forEach(d => { if (start && d < start) return; const mm = d.slice(0, 7), z = att[mm] || (att[mm] = { abs: 0, otH: 0 }); if (A[d].ab && !A[d].pr) z.abs++; z.otH += A[d].ot; });
+  const start = info.from ? info.from + '-01' : '', adj = info.adj || {}, A = xStaffAtt(k, xKey(info.alias || name), typeof reports !== 'undefined' ? reports : []), type = xStaffType(info, A);
+  const openPay = [];
+  X.d.txns.forEach(t => { if (/Cancelled|Rejected/.test(t.status) || xKey(t.staff) !== k) return;
+    const s = xIsSal(t), adv = t.type === 'EXPENSE' && /advance/i.test(t.cat || ''), rec = t.type === 'RECOVERY'; if (!s && !adv && !rec) return;
+    if (start && String(t.date) < start) return;                                   // dated before the start month → already inside the opening balance
+    const mm = s ? xPayMonth(t) : String(t.date).slice(0, 7);
+    if (s && info.from && mm < info.from) { openPay.push(t); return; }              // an old month's salary paid now → reduces the opening balance
+    const m = M[mm] || (M[mm] = { paid: 0, adv: 0, ded: 0, cash: 0, list: [] }); m.list.push(t);
+    if (adv) m.adv += t.amount; else if (s) m.paid += t.amount; else if (/deduct/i.test(t.method || '')) m.ded += t.amount; else m.cash += t.amount; });
+  // attendance: site labour from the Daily Site Reports (+ month changes); office staff only from month changes (full salary otherwise)
+  const att = {};
+  if (type === 'Site') Object.keys(A).forEach(d => { if (start && d < start) return; const z = att[d.slice(0, 7)] || (att[d.slice(0, 7)] = { abs: 0, otH: 0, rAbs: 0, rOt: 0 });
+    if (A[d].ab && !A[d].pr) { z.abs++; z.rAbs++; } z.otH += A[d].ot; z.rOt += A[d].ot; });
+  Object.keys(adj).forEach(mm => { const z = att[mm] || (att[mm] = { abs: 0, otH: 0, rAbs: 0, rOt: 0 }); z.abs += +adj[mm].abs || 0; z.otH += +adj[mm].ot || 0; });
   const months = []; let m = info.from || Object.keys(M).concat(Object.keys(att)).sort()[0] || t0;
   while (m <= t0 && months.length < 72) { months.push(m); m = xNextMon(m); }
   Object.keys(M).concat(Object.keys(att)).forEach(x => { if (months.indexOf(x) < 0) months.push(x); }); months.sort();
   const day = sal / 30, hour = sal / 30 / 8 * XOT_MULT;                     // UAE rule: basic ÷ 30 days ÷ 8 hours × rate
-  const rows = months.map(x => { const v = M[x] || { paid: 0, adv: 0, ded: 0, cash: 0 }, z = att[x] || { abs: 0, otH: 0 }, on = sal && info.from && x >= info.from;
+  const rows = months.map(x => { const v = M[x] || { paid: 0, adv: 0, ded: 0, cash: 0, list: [] }, z = att[x] || { abs: 0, otH: 0, rAbs: 0, rOt: 0 }, on = sal && (!info.from || x >= info.from), a = adj[x] || {};
     const basic = on ? sal : 0, leave = on ? xr2(day * z.abs) : 0, cur = xr2(basic - leave), ot = on ? xr2(hour * z.otH) : 0, total = xr2(cur + ot);
-    return { m: x, basic, abs: z.abs, leave, cur, otH: +z.otH.toFixed(1), ot, total, adv: xr2(v.adv), ded: xr2(v.ded), cash: xr2(v.cash), paid: xr2(v.paid), bal: xr2(total - v.ded - v.paid), due: basic }; });
+    return { m: x, basic, abs: z.abs, rAbs: z.rAbs, rOt: +z.rOt.toFixed(1), aAbs: +a.abs || 0, aOt: +a.ot || 0, aOvh: +a.ovh || 0, leave, cur, otH: +z.otH.toFixed(1), ot, total, list: v.list,
+      adv: xr2(v.adv), ded: xr2(v.ded), cash: xr2(v.cash), paid: xr2(v.paid), bal: xr2(total - v.ded - v.paid), due: basic }; });
   const S = k2 => rows.reduce((s, r) => s + r[k2], 0), past = rows.filter(r => r.m < t0);
-  // pending = every finished month's total − all salary paid − all salary deductions (payments made early next month still settle the right month)
-  const open = +info.open || 0, openAdv = +info.openAdv || 0;
-  const pending = sal ? xr2(open + past.reduce((s, r) => s + r.total, 0) - S('paid') - S('ded')) : null;
-  return { name, sal, from: info.from || '', open, openAdv, alias: info.alias || '', rows: rows.reverse(), pending, advBal: xr2(openAdv + S('adv') - S('ded') - S('cash')), paidAll: xr2(S('paid')), hour, day };
+  const open = +info.open || 0, openAdv = +info.openAdv || 0, openPaid = xr2(openPay.reduce((s, t) => s + t.amount, 0));
+  // still to pay = opening balance − old salary paid + every finished month earned − salary paid − salary deductions
+  const pending = sal ? xr2(open - openPaid + past.reduce((s, r) => s + r.total, 0) - S('paid') - S('ded')) : null;
+  return { name, sal, from: info.from || '', open, openAdv, openPay, openPaid, alias: info.alias || '', type, typeSet: info.type || '', adj, rows: rows.reverse(), pending,
+    advBal: xr2(openAdv + S('adv') - S('ded') - S('cash')), paidAll: xr2(S('paid') + openPaid), hour, day };
 }
 const XOT_MULT = 1.00;   // overtime rate: basic ÷ 30 ÷ 8 × 1.00 (as decided)
 const xStaffNames = () => { const n = {}; (X.d.staff || []).forEach(s => { if (s) n[xKey(s)] = s; }); X.d.txns.forEach(t => { if (t.staff && !n[xKey(t.staff)]) n[xKey(t.staff)] = t.staff; });
@@ -2776,21 +2823,35 @@ function xAdv(){
   if (sel) { const L = xStaffLedger(sel.name), mgr = xTplMgr();
     const now0 = today().slice(0, 7), fmtD = n => n + ' day' + (n === 1 ? '' : 's');
     const top = `<div class="x-bal${L.pending > 0 ? ' neg' : ''}"><small>${esc(sel.name.toUpperCase())} · SALARY STILL TO PAY</small><b><span>AED</span>${L.pending == null ? '–' : aed(Math.max(0, L.pending))}</b>
-        <div class="x-row"><div><i>Monthly salary</i>${L.sal ? aed(L.sal) : 'not set'}</div><div><i>Advance to recover</i>${aed(L.advBal)}</div></div></div>
+        <div class="x-row"><div><i>Monthly salary</i>${L.sal ? aed(L.sal) : 'not set'}</div><div><i>Advance to recover</i>${aed(L.advBal)}</div><div><i>Type</i>${L.type === 'Site' ? 'Site labour · site cost' : 'Office staff · overhead'}</div></div></div>
       ${L.pending == null ? `<p class="x-warn">Set the monthly salary below – then the app works out what is still to pay, using absent days and overtime from the site reports.</p>` : L.pending < -0.5 ? `<p class="hint">Paid AED ${aed(-L.pending)} more than earned so far.</p>` : ''}`;
-    const months = L.rows.filter(r => r.basic || r.paid || r.abs || r.otH).slice(0, 12);
-    const tbl = months.length ? `<div class="x-sec">Month by month <span class="hint" style="font-weight:500">tap a month for details</span></div>
+    const months = L.rows.filter(r => r.basic || r.paid || r.abs || r.otH || r.list.length).slice(0, 12), can = xCanAdd(), isSite = L.type === 'Site';
+    const ln = (a, b) => `<div class="x-vrow" style="font-size:13px;padding:2px 0"><span>${a}</span><b>${b}</b></div>`;
+    const pl = t => `<button class="x-it" data-xopen="${esc(t.id)}" style="padding:6px 4px;margin:2px 0"><span class="t"><b style="font-size:13px">${t.type === 'RECOVERY' ? 'Advance cut' : /advance/i.test(t.cat || '') ? 'Advance given' : 'Salary paid'} · ${dmy(t.date)}</b><small>${esc(t.voucher)}${t.item ? ' · ' + esc(t.item) : ''}</small></span><span class="a ${t.type === 'EXPENSE' ? 'out' : 'in'}" style="font-size:13px">${aed(t.amount)}</span></button>`;
+    const payBtn = (mm, amt) => can && amt > 0.5 ? `<button class="btn" style="width:100%;margin-top:6px" data-xstpay="${esc(sel.name)}" data-xstpaym="${mm}">Pay ${xMonName(mm)} salary · AED ${aed(amt)}</button>` : '';
+    const openRem = xr2(L.open - L.openPaid);
+    const openRow = L.open || L.openPay.length ? `<details style="border-bottom:1px solid var(--line)"><summary class="x-vrow" style="cursor:pointer;padding:8px 0;font-size:14px;list-style:none"><span style="flex:1.3"><b>Opening balance</b><br><small class="hint">salary owed before ${L.from ? xMonName(L.from) : 'the start'}</small></span>
+        <span style="flex:1;text-align:right">${aed(L.open)}</span><span style="flex:1;text-align:right">${aed(L.openPaid)}</span><b style="flex:1;text-align:right" class="${openRem > 0.5 ? 'neg' : ''}">${aed(openRem)}</b></summary>
+      <div style="padding:2px 0 10px">${ln('Owed before ' + (L.from ? xMonName(L.from) : 'the start'), aed(L.open))}${L.openPay.map(pl).join('')}${ln('<b>Still to pay</b>', aed(openRem))}
+        <small class="hint">Payments for a month before ${L.from ? xMonName(L.from) : 'the start'} (e.g. "October salary") come off here.</small>${payBtn(L.from ? xPrevMon(L.from) : '', openRem)}</div></details>` : '';
+    const tbl = months.length || openRow ? `<div class="x-sec">Month by month <span class="hint" style="font-weight:500">tap a month for details</span></div>
       <div class="card"><div class="body" style="padding:4px 10px">
-        ${L.open ? `<div class="x-vrow" style="font-size:14px;padding:8px 0;border-bottom:1px solid var(--line)"><span><b>Opening balance</b><br><small class="hint">old salary owed before ${L.from ? xMonName(L.from) : 'the start'}</small></span><b>${aed(L.open)}</b></div>` : ''}
         <div class="x-vrow" style="font-size:12px;color:var(--muted);font-weight:700"><span style="flex:1.3">Month</span><span style="flex:1;text-align:right">Earned</span><span style="flex:1;text-align:right">Paid</span><span style="flex:1;text-align:right">To pay</span></div>
-        ${months.map(r => { const paidAll = xr2(r.paid + r.ded), now = r.m === now0;
-          const ln = (a, b) => `<div class="x-vrow" style="font-size:13px;padding:2px 0"><span>${a}</span><b>${b}</b></div>`;
+        ${openRow}
+        ${months.map(r => { const paidAll = xr2(r.paid + r.ded), now = r.m === now0, id = r.m;
+          const src = isSite ? `<small class="hint">Site reports: ${r.rAbs ? 'absent ' + fmtD(r.rAbs) : 'no absent days'}${r.rOt ? ', overtime ' + r.rOt + ' h' : ''}${r.aAbs || r.aOt ? ' · your changes: ' + [r.aAbs ? '+' + fmtD(r.aAbs) + ' absent' : '', r.aOt ? '+' + r.aOt + ' h overtime' : ''].filter(Boolean).join(', ') : ''}${r.aOvh ? ' · ' + fmtD(r.aOvh) + ' for the office' : ''}</small>`
+            : `<small class="hint">Office staff – full salary${r.aAbs || r.aOt ? ' · your changes: ' + [r.aAbs ? fmtD(r.aAbs) + ' absent' : '', r.aOt ? r.aOt + ' h overtime' : ''].filter(Boolean).join(', ') : ''}</small>`;
+          const edit = mgr ? `<details style="margin-top:6px"><summary class="hint" style="cursor:pointer;font-weight:700">Change this month</summary>
+              <div class="x-two"><div><label for="xsa-abs-${id}">${isSite ? 'Extra absent days (not in site reports)' : 'Absent days (not paid)'}</label><input id="xsa-abs-${id}" inputmode="decimal" value="${r.aAbs || ''}" placeholder="0"></div>
+              <div><label for="xsa-ot-${id}">${isSite ? 'Extra overtime hours' : 'Overtime hours'}</label><input id="xsa-ot-${id}" inputmode="decimal" value="${r.aOt || ''}" placeholder="0"></div></div>
+              ${isSite ? `<label for="xsa-ovh-${id}">Days worked for the office (cost goes to overhead)</label><input id="xsa-ovh-${id}" inputmode="decimal" value="${r.aOvh || ''}" placeholder="0">` : ''}
+              <button class="btn sec" style="width:100%;margin-top:6px" data-xstadj="${esc(sel.name)}" data-xstadjm="${id}">Save ${xMonName(r.m)}</button></details>` : '';
           return `<details style="border-top:1px solid var(--line)"><summary class="x-vrow" style="cursor:pointer;padding:8px 0;font-size:14px;list-style:none"><span style="flex:1.3"><b>${xMonName(r.m)}</b>${now ? '<br><small class="hint">so far</small>' : ''}</span>
               <span style="flex:1;text-align:right">${r.basic ? aed(r.total) : '–'}</span><span style="flex:1;text-align:right">${aed(paidAll)}</span><b style="flex:1;text-align:right" class="${r.bal > 0.5 ? 'neg' : ''}">${r.basic ? aed(r.bal) : '–'}</b></summary>
-            <div style="padding:2px 0 10px">${r.basic ? ln('Monthly salary', aed(r.basic)) + (r.abs ? ln('Absent ' + fmtD(r.abs) + ' (not paid)', '−' + aed(r.leave)) : '') + (r.otH ? ln('Overtime ' + r.otH + ' h', '+' + aed(r.ot)) : '')
+            <div style="padding:2px 0 10px">${src}${r.basic ? ln('Monthly salary', aed(r.basic)) + (r.abs ? ln('Absent ' + fmtD(r.abs) + ' (not paid)', '−' + aed(r.leave)) : '') + (r.otH ? ln('Overtime ' + r.otH + ' h', '+' + aed(r.ot)) : '')
                 + ln('<b>Earned this month</b>', aed(r.total)) + (r.ded ? ln('Advance cut from salary', '−' + aed(r.ded)) : '') + (r.paid ? ln('Salary paid', '−' + aed(r.paid)) : '') + ln('<b>Still to pay</b>', aed(r.bal))
-              : `<p class="hint" style="margin:0">${r.abs ? 'Absent ' + fmtD(r.abs) + '. ' : ''}${r.otH ? 'Overtime ' + r.otH + ' h. ' : ''}Set the monthly salary to work out the pay.</p>`}
-              ${r.adv ? `<small class="hint">Advance given this month: AED ${aed(r.adv)}</small>` : ''}</div></details>`; }).join('')}
+              : `<p class="hint" style="margin:0">Set the monthly salary to work out the pay.</p>`}
+              ${r.list.map(pl).join('')}${r.basic ? payBtn(r.m, r.bal) : ''}${edit}</div></details>`; }).join('')}
       </div></div>` : '';
     let run = 0;
     const lines = sel.lines.slice().sort((a, b) => a.date.localeCompare(b.date)).map(t => { const g = t.type === 'EXPENSE'; run = xr2(run + (g ? t.amount : -t.amount));
@@ -2802,9 +2863,10 @@ function xAdv(){
         <div><label for="xst-from">Start month (attendance counted from)</label><input id="xst-from" type="month" value="${esc(L.from)}"></div></div>
         <div class="x-two"><div><label for="xst-open">Opening balance – old salary still owed (AED)</label><input id="xst-open" inputmode="decimal" value="${L.open || ''}" placeholder="0"></div>
         <div><label for="xst-oadv">Opening advance – still to recover (AED)</label><input id="xst-oadv" inputmode="decimal" value="${L.openAdv || ''}" placeholder="0"></div></div>
+        <label for="xst-type">Staff type</label><select id="xst-type"><option value=""${L.typeSet ? '' : ' selected'}>Automatic – ${L.type === 'Site' ? 'site labour (found in site reports)' : 'office staff (not in site reports)'}</option><option value="Office"${L.typeSet === 'Office' ? ' selected' : ''}>Office staff – full salary, cost to overhead</option><option value="Site"${L.typeSet === 'Site' ? ' selected' : ''}>Site labour – attendance from site reports, cost to sites</option></select>
         <label for="xst-alias">Name in the site reports (if written differently)</label><input id="xst-alias" list="xst-names" value="${esc(L.alias)}" placeholder="${esc(sel.name)}"><datalist id="xst-names">${[...new Set((typeof reports !== 'undefined' ? reports : []).flatMap(r => (r.co || []).filter(x => x.v === 2 && String(x.name || '').trim()).map(x => String(x.name).trim())))].sort().map(n => `<option value="${esc(n)}">`).join('')}</datalist>
         <button class="btn sec" data-xstsave="${esc(sel.name)}" style="width:100%;margin-top:8px">Save</button>
-        <p class="hint" style="margin:6px 0 0"><b>Opening balance</b> = what you still owed on the last day before the start month. Payments and advances dated <b>before</b> the start month are not counted again (they are inside the opening balance); payments from the start month on – even for an older month's salary – reduce it. Absent day = salary ÷ 30 not paid${L.sal ? ' (AED ' + L.day.toFixed(2) + ')' : ''}. Overtime hour = salary ÷ 30 ÷ 8${L.sal ? ' (AED ' + L.hour.toFixed(2) + ')' : ''}. Both come from the Daily Site Reports – the worker's name there must be the same.</p></div></details>` : '';
+        <p class="hint" style="margin:6px 0 0"><b>Opening balance</b> = salary still owed on the last day before the start month. A payment whose note names an older month (e.g. "October salary") comes off the opening balance; other payments go to the month named in the note, or the month paid. Only <b>salary / wages</b> categories count as salary – fuel, tickets etc. with a staff name do not. <b>Office staff</b>: full salary each month (change a month for absent days / overtime), cost to overhead. <b>Site labour</b>: absent days and overtime from the Daily Site Reports; the salary cost is shared to the sites by the days worked on each site (days for the office go to overhead). Absent day = salary ÷ 30${L.sal ? ' (AED ' + L.day.toFixed(2) + ')' : ''}. Overtime hour = salary ÷ 30 ÷ 8${L.sal ? ' (AED ' + L.hour.toFixed(2) + ')' : ''}.</p></div></details>` : '';
     xMain().innerHTML = top + `
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">${xCanAdd() ? `<button class="btn" style="flex:1" data-xstpay="${esc(sel.name)}">Pay salary</button><button class="btn sec" style="flex:1" data-xstadv="${esc(sel.name)}">Give advance</button>` : ''}
         ${xCanAdd() && L.advBal > 0 ? `<button class="btn ok" style="flex:1" data-xrecover="${esc(sel.name)}">Advance paid back</button>` : ''}</div>
@@ -3123,6 +3185,7 @@ function xNew(type, old){
     method: type === 'RECOVERY' ? 'Salary deduction' : type === 'CLIENT RECEIPT' ? 'Bank transfer' : 'Cash',
     box: xBox(), receipts: [], source: type === 'BANK' ? 'Cash deposit' : '', toBox: '', staff: X.preStaff || '', lines: [],
     bank: xBankNames().length === 1 ? xBankNames()[0] : '' };
+  if (old && old._auto) { X.f.splits = []; X.f.splitOn = false; delete X.f._auto; }   // labour shares by attendance are worked out, not saved
   if (!old && X.preRec) { Object.assign(X.f, X.preRec); X.preRec = null; }
   if (!old && type === 'CLIENT RECEIPT' && X.f.alloc && X.f.invNo == null) {      // auto link: oldest unpaid invoice of the site
     X.f.party = X.f.party || xSite(X.f.alloc).client || ''; const inv = xOldestInv(X.f.alloc);
@@ -6650,9 +6713,17 @@ async function xClick(e, b){
   /* projects */
   if (D.xptab) { X.projTab = D.xptab; return xSitePage(X.siteCode); }
   if (D.xboxv) { X.boxView = D.xboxv; return xHome(); }
-  if (D.xstsave) { try { X.d = await server('expSaveStaff', { name: D.xstsave, salary: ($('xst-sal') || {}).value || '', from: ($('xst-from') || {}).value || '', open: ($('xst-open') || {}).value || '', openAdv: ($('xst-oadv') || {}).value || '', alias: ($('xst-alias') || {}).value || '' }, X.pin); keep('exp.cache', X.d); toast('Salary saved'); xAdv(); } catch (er) { toast(errText(er)); } return; }
-  if (D.xstpay || D.xstadv) { const adv = !!D.xstadv, nm = D.xstpay || D.xstadv, c = (X.d.cats || []).find(x => (adv ? /advance/i : /salar/i).test(x.name));
-    X.preRec = { staff: nm, cat: c ? c.name : '', item: adv ? 'Advance – ' + nm : 'Salary ' + new Date().toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }) + ' – ' + nm }; return xNew('EXPENSE'); }
+  if (D.xstsave) { try { X.d = await server('expSaveStaff', { name: D.xstsave, salary: ($('xst-sal') || {}).value || '', from: ($('xst-from') || {}).value || '', open: ($('xst-open') || {}).value || '', openAdv: ($('xst-oadv') || {}).value || '', alias: ($('xst-alias') || {}).value || '', type: ($('xst-type') || {}).value || '' }, X.pin); keep('exp.cache', X.d); toast('Salary saved'); xAdv(); } catch (er) { toast(errText(er)); } return; }
+  if (D.xstadj) { const nm = D.xstadj, mm = D.xstadjm, L = xStaffLedger(nm), a = Object.assign({}, L.adj), g = p => Math.max(0, num((($(p + mm)) || {}).value || 0));
+    a[mm] = { abs: g('xsa-abs-'), ot: g('xsa-ot-'), ovh: g('xsa-ovh-') };
+    try { X.d = await server('expSaveStaff', { name: nm, salary: L.sal || '', from: L.from, open: L.open || '', openAdv: L.openAdv || '', alias: L.alias, type: L.typeSet, adj: a }, X.pin); keep('exp.cache', X.d); toast(xMonName(mm) + ' saved'); xAdv(); } catch (er) { toast(errText(er)); } return; }
+  if (D.xstpay || D.xstadv) { const adv = !!D.xstadv, nm = D.xstpay || D.xstadv, c = (X.d.cats || []).find(x => (adv ? /advance/i : /salar/i).test(x.name)), t0 = today().slice(0, 7);
+    let mm = D.xstpaym || t0, amt = 0, last = null;
+    if (!adv) { const L = xStaffLedger(nm), oRem = xr2(L.open - L.openPaid);
+      if (!D.xstpaym) { const r = L.rows.slice().reverse().find(r => r.basic && r.bal > 0.5 && r.m < t0); mm = oRem > 0.5 && L.from ? xPrevMon(L.from) : r ? r.m : t0; }
+      if (L.from && mm < L.from) amt = oRem; else { const r = L.rows.find(r => r.m === mm); amt = r ? r.bal : 0; }
+      last = X.d.txns.filter(t => xIsSal(t) && xKey(t.staff) === xKey(nm) && t.alloc).sort((a, b) => b.date.localeCompare(a.date))[0]; }
+    X.preRec = Object.assign({ staff: nm, cat: c ? c.name : '', item: adv ? 'Advance – ' + nm : 'Salary ' + xMonName(mm) + ' – ' + nm }, amt > 0.5 ? { amount: amt.toFixed(2) } : {}, last ? { alloc: last.alloc } : {}); return xNew('EXPENSE'); }
   if ('xboxadd' in D) { const name = prompt('Cash box name – the person who holds the cash (e.g. Ajmal)', ''); if (!name || !name.trim()) return;
     const op = prompt('Opening balance today (AED) – cash they hold now', '0'); if (op === null) return;
     try { X.d = await server('expSaveBox', { name: name.trim(), opening: op, date: today() }, X.pin); keep('exp.cache', X.d); X.boxView = name.trim(); xHome();
@@ -7449,7 +7520,7 @@ window.XPUSH_LOG=[];window.xPushLog=function(m){try{XPUSH_LOG.push(new Date().to
 OneSignalDeferred.push(async function(OneSignal){try{await OneSignal.init({appId:'4f20169d-1365-467f-9a03-de44ccb38633',serviceWorkerPath:'OneSignalSDKWorker.js',serviceWorkerParam:{scope:'/'},notifyButton:{enable:false},promptOptions:{autoPrompt:false}});window.XPUSH=OneSignal;xPushLog('ready');
 try{OneSignal.User.PushSubscription.addEventListener('change',function(e){var c=e&&e.current||{};xPushLog('sub change: optedIn='+c.optedIn+' token='+(c.token?'yes':'no')+' id='+(c.id?String(c.id).slice(0,8):'-'));});}catch(e){}
 try{OneSignal.Notifications.addEventListener('permissionChange',function(p){xPushLog('permission: '+p);});}catch(e){}
-if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612041242';
+if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612041315';
 (function(){var hadSW='serviceWorker' in navigator&&navigator.serviceWorker.controller,re=false;
 if('serviceWorker' in navigator){navigator.serviceWorker.register('OneSignalSDKWorker.js');
  navigator.serviceWorker.addEventListener('controllerchange',function(){if(hadSW&&!re){re=true;location.reload();}});}
