@@ -2522,7 +2522,7 @@ const xMain = () => { const el = $('x-main'), v = X.view + '|' + (X.siteCode || 
 /* screen history inside Expenses / Projects (pages only; a detail or form screen goes back to the page it was opened from) */
 function xPush(v){
   if (X.restoring || !XVIEWS.has(v)) return;
-  const top = X.stack[X.stack.length - 1], e = { v, code: X.siteCode, supp: X.suppName, pnl: X.pnlSite, ltr: X.ltrId, mr: X.mrId, vo: X.voId, vs: X.voSite, sn: X.snId, ss: X.snSite, dx: X.dxId, ph: X.phSite };
+  const top = X.stack[X.stack.length - 1], e = { v, code: X.siteCode, supp: X.suppName, pnl: X.pnlSite, ltr: X.ltrId, mr: X.mrId, vo: X.voId, vs: X.voSite, sn: X.snId, ss: X.snSite, dx: X.dxId, ph: X.phSite, rs: X.retSite };
   if (top && top.v === v && (v !== 'site' || top.code === X.siteCode)) X.stack[X.stack.length - 1] = e; else X.stack.push(e);
   if (X.stack.length > 40) X.stack.shift();
 }
@@ -2531,7 +2531,7 @@ function xBack(){
   if (top && top.v === cur && (cur !== 'site' || top.code === X.siteCode)) { st.pop(); top = st[st.length - 1]; }
   if (!top) return false;
   X.f = null; X.df = null; X.actf = null;
-  Object.assign(X, { siteCode: top.code, suppName: top.supp, pnlSite: top.pnl, ltrId: top.ltr, mrId: top.mr, voId: top.vo, voSite: top.vs, snId: top.sn, snSite: top.ss, dxId: top.dx, phSite: top.ph }); xPhClose(); X.dxf = null; X.dxAct = null; X.mf = null; X.mrAct = null; X.vf = null; X.voAct = null; X.snf = null; X.snAct = null;
+  Object.assign(X, { siteCode: top.code, suppName: top.supp, pnlSite: top.pnl, ltrId: top.ltr, mrId: top.mr, voId: top.vo, voSite: top.vs, snId: top.sn, snSite: top.ss, dxId: top.dx, phSite: top.ph, retSite: top.rs }); xPhClose(); X.dxf = null; X.dxAct = null; X.mf = null; X.mrAct = null; X.vf = null; X.voAct = null; X.snf = null; X.snAct = null;
   X.restoring = true; try { xGo(top.v); } finally { X.restoring = false; }
   return true;
 }
@@ -2544,7 +2544,7 @@ function openExp(){
   xLoad();
 }
 /* screens xGo can draw by itself (lists and pages). Forms and detail screens are left alone when fresh data arrives. */
-const XVIEWS = new Set(['home', 'list', 'appr', 'count', 'adv', 'reimb', 'cost', 'budget', 'veh', 'bank', 'chq', 'docs', 'sites', 'new', 'site', 'supp', 'suppd', 'pnl', 'pnld', 'letters', 'ltrd', 'ltrnew', 'brec', 'srec', 'miss', 'sum', 'paysch', 'weekly', 'mrs', 'mrd', 'vos', 'vod', 'sns', 'snd', 'dxs', 'dxd', 'pht', 'acct', 'dlv']);
+const XVIEWS = new Set(['home', 'list', 'appr', 'count', 'adv', 'reimb', 'cost', 'budget', 'veh', 'bank', 'chq', 'docs', 'sites', 'new', 'site', 'supp', 'suppd', 'pnl', 'pnld', 'letters', 'ltrd', 'ltrnew', 'brec', 'srec', 'miss', 'sum', 'paysch', 'weekly', 'mrs', 'mrd', 'vos', 'vod', 'sns', 'snd', 'dxs', 'dxd', 'pht', 'acct', 'dlv', 'ret', 'retd']);
 const XPROJ = new Set(['sites', 'site', 'sitef', 'actf', 'paysch', 'weekly', 'mrs', 'mrd', 'mrf', 'vos', 'vod', 'vof', 'sns', 'snd', 'snf', 'pht']);
 function xLoad(){
   return server('expAll', X.pin).then(d => { X.d = d; keep('exp.cache', d); xPushReady(); setTimeout(() => xOutSend(), 500);
@@ -2583,7 +2583,7 @@ function xGo(v){
   else if (v === 'count') xCount(); else if (v === 'adv') xAdv(); else if (v === 'reimb') xReimb();
   else if (v === 'cost') xCost(); else if (v === 'budget') xBudget(); else if (v === 'veh') xVeh();
   else if (v === 'bank') { if (was !== 'bank' && was !== 'detail' && was !== 'chqd') X.bankSel = ''; xBank(); } else if (v === 'chq') xChq();
-  else if (v === 'docs') xDocs(); else if (v === 'sites') xSites(); else if (v === 'new') xNewMenu(); else if (v === 'site') xSitePage(X.siteCode); else if (v === 'paysch') xPaySch(X.siteCode); else if (v === 'weekly') xWeekly(X.siteCode); else if (v === 'mrs') xMrList(); else if (v === 'mrd') xMrDetail(X.mrId); else if (v === 'vos') xVoList(); else if (v === 'vod') xVoDetail(X.voId); else if (v === 'sns') xSnList(); else if (v === 'snd') xSnDetail(X.snId); else if (v === 'dxs') xDxList(); else if (v === 'dxd') xDxDetail(X.dxId); else if (v === 'pht') xPhList(); else if (v === 'acct') xAcct(); else if (v === 'dlv') xDlv();
+  else if (v === 'docs') xDocs(); else if (v === 'sites') xSites(); else if (v === 'new') xNewMenu(); else if (v === 'site') xSitePage(X.siteCode); else if (v === 'paysch') xPaySch(X.siteCode); else if (v === 'weekly') xWeekly(X.siteCode); else if (v === 'mrs') xMrList(); else if (v === 'mrd') xMrDetail(X.mrId); else if (v === 'vos') xVoList(); else if (v === 'vod') xVoDetail(X.voId); else if (v === 'sns') xSnList(); else if (v === 'snd') xSnDetail(X.snId); else if (v === 'dxs') xDxList(); else if (v === 'dxd') xDxDetail(X.dxId); else if (v === 'pht') xPhList(); else if (v === 'acct') xAcct(); else if (v === 'dlv') xDlv(); else if (v === 'ret') xRetList(); else if (v === 'retd') xRetSite(X.retSite);
   else if (v === 'supp') xSupp(); else if (v === 'suppd') xSuppDetail(X.suppName); else if (v === 'pnl') xPnl(); else if (v === 'pnld') xPnlSite(X.pnlSite);
   else if (v === 'letters') xLetters(); else if (v === 'ltrd') xLtrDetail(X.ltrId); else if (v === 'ltrnew') xLtrMenu(); else if (v === 'brec') xBankRec(); else if (v === 'srec') xSuppRec();
   else if (v === 'miss') xMiss(); else if (v === 'sum') { if (was !== 'sum') { X.sum = {}; X.sumDate = today(); } xSum(); }
@@ -2608,7 +2608,7 @@ function xAppr(){
 const XNT = [['appr', 'Entries waiting for my approval', 'MD / admin'], ['rej', 'My entry is rejected', ''], ['hand', 'Cash handed over to me', ''],
   ['mr', 'Material requests (new ones to approve, mine approved / rejected)', ''],
   ['chq', 'Cheques due – 3 days and 1 day before, on the day, and while not cleared', 'all'],
-  ['docs', 'Documents about to expire – licence, insurance, visa, Mulkiya, permits…', 'all'],
+  ['docs', 'Documents about to expire – licence, insurance, visa, Mulkiya, permits… – and retention releases to claim', 'all'],
   ['bud', 'Budget – a site passes 80 % or goes over its budget', 'all'],
   ['dsr', 'Site report missing – 6 pm reminder when a working site has no report today', ''],
   ['summary', 'Morning summary at 7 am – only on days with something to do', '']];
@@ -2814,6 +2814,9 @@ function xHome(){
       return (xSeesAll() ? sec('Sites & clients', [
           tile('data-x="docs"', '--i-file', 'Invoices & certificates', unpaid.length ? unpaid.length + ' unpaid · AED ' + aed(unpaid.reduce((s, x) => s + x.total - xDocPaid(x), 0)) : 'All paid'),
           xIsAdmin() ? tile('data-xnew="CLIENT RECEIPT"', '--i-wallet', 'Client paid us', 'Record a payment · prints receipt voucher') : '',
+          (() => { const R = xRetAll(), st = xr2(R.reduce((a, r) => a + r.still, 0)), due = R.reduce((n, r) => n + r.parts.filter(p => p.st === 'Due').length, 0);
+            const sub = xr2(xSubRet().reduce((a, g) => a + g.held, 0));
+            return tile('data-x="ret"', '--i-wallet', 'Retention', st > 0.005 || sub > 0.005 ? [st > 0.005 ? 'AED ' + aed(st) + ' held by clients' : '', due ? due + ' to claim' : '', sub > 0.005 ? 'we keep ' + aed(sub) : ''].filter(Boolean).join(' · ') : 'Kept back by clients / from subcontractors'); })(),
           (() => { const T = xVoTot(''); return tile('data-xvos=""', '--i-grid', 'Variations', T.n ? 'Approved AED ' + aed(T.ap) + (T.nPend ? ' · ' + T.nPend + ' waiting' : '') : 'Extra / omitted work per project'); })(),
           (() => { const A = xDxs().filter(x => x.status === 'Active'), ex = A.filter(x => xDxLeft(x) < 0).length, so = A.filter(x => xDxLeft(x) >= 0 && xDxLeft(x) <= x.remind).length;
             return tile('data-xdxs', '--i-check', 'Documents & expiry', A.length ? [ex ? ex + ' expired' : '', so ? so + ' to renew' : '', !ex && !so ? A.length + ' all valid' : ''].filter(Boolean).join(' · ') : 'Licences, insurance, visas, Mulkiya'); })()]) : '')
@@ -3437,6 +3440,7 @@ function xDetail(id){
         ${dd('Description', t.desc)}${t.qty ? dd('Qty × Rate', t.qty + ' ' + t.unit + ' × ' + aed(t.rate)) : ''}
         ${t.vat ? dd('VAT invoice', 'Net ' + aed(t.net) + ' + VAT ' + aed(t.vatAmt)) + dd('Supplier TRN', t.trn) : ''}
         ${dd(t.type === 'CLIENT RECEIPT' ? 'Received from' : 'Paid to', t.party)}${dd(t.type === 'RECOVERY' ? 'Recovered by' : 'Payment', out || t.type === 'RECOVERY' || t.type === 'CLIENT RECEIPT' ? t.method : '')}${dd(t.type === 'BANK' ? 'Kind' : 'Source', t.source)}${dd(t.type === 'CLIENT RECEIPT' && t.method === 'Cheque' ? 'Drawn on' : 'Reference', t.ref)}
+        ${t.type === 'BILL' && xr2(t.ret) > 0 ? dd('Retention we kept back', 'AED ' + aed(t.ret) + ' (excl. VAT) – paid back later') : ''}${t.type === 'BILL' && t.retRel ? dd('Retention', 'Release bill – retention paid back') : ''}
         ${dd('Bank account', t.bank)}${dd('Cheque', t.chqNo ? t.chqNo + (t.chqDate ? ' · dated ' + dmy(t.chqDate) : '') : '')}${dd('Against invoice', t.invNo)}${t.type === 'BANK' ? dd('To account', t.toBox) : ''}
         ${dd(t.type === 'TRANSFER' ? 'From cash box' : 'Cash box', t.box)}${t.type === 'TRANSFER' ? dd('To cash box', t.toBox) : ''}
         ${(t.lines || []).length ? dd('Item lines', t.lines.map(l => [l.desc, l.qty && (l.qty + ' ' + (l.unit || '')), l.amount && ('AED ' + l.amount)].filter(Boolean).join(' · ')).join(' | ')) : ''}
@@ -3544,7 +3548,10 @@ function xForm(){
     <div><label for="xf-pick">${bl ? 'Supplier / subcontractor' : 'Paid to'}</label>${xPartyPick(f.party)}
       <input id="xf-party" data-xi="party" list="x-parties" value="${esc(f.party || '')}" placeholder="${bl ? 'or type a new name' : 'or type a name (new supplier or a person)'}" style="margin-top:6px"></div>
     ${oweHint}
-    ${bl ? `<p class="hint">No money moves now. The bill goes on <b>${esc(f.party || 'their')}</b> statement as money we owe, and counts in the site cost. Pay it later with <b>I paid for something</b> → tick <b>Pays a bill already entered</b>.</p>` : `
+    ${bl ? `${f.retRel ? `<p class="x-md">Retention release bill – it counts as retention paid back to <b>${esc(f.party || 'them')}</b> for ${esc(f.alloc || 'the project')}. Pay it later like any bill.</p>`
+      : `<div><label for="xf-ret">Retention we kept back (AED, excl. VAT) – optional</label><input id="xf-ret" data-xi="ret" inputmode="decimal" value="${esc(f.ret || '')}" placeholder="0.00"></div>
+      <p class="hint" style="margin-top:-4px">Only for subcontractors: the retention deducted on their invoice. The bill amount above is what they ask for now; the retention is paid back later with a retention release bill (see <b>Retention</b>).</p>`}
+    <p class="hint">No money moves now. The bill goes on <b>${esc(f.party || 'their')}</b> statement as money we owe, and counts in the site cost. Pay it later with <b>I paid for something</b> → tick <b>Pays a bill already entered</b>.</p>` : `
     ${f.party ? `<label class="x-tog"><input type="checkbox" data-xi="onAcct" ${f.onAcct ? 'checked' : ''}> Pays the supplier account (bills entered now or later) – no site needed, not a new cost</label>` : ''}
     <div><label>Payment method</label>${chips('method', XPAY)}</div>
     ${f.method === XOWNTR ? `<div><label for="xf-ref">Transfer reference (your bank)</label><input id="xf-ref" data-xi="ref" value="${esc(f.ref || '')}" placeholder="e.g. ADCB ref / screenshot no."></div>
@@ -3785,6 +3792,14 @@ function xAlerts(){
     const wait = (d.docs || []).filter(x => x.kind === 'REQ' && /^(Submitted|Approved)$/.test(xDocState(x)) && (xDocState(x) === 'Approved' || xAge(x.date) >= 14));
     if (wait.length) a.push({ go: 'docs', t: `${wait.length} payment request${wait.length > 1 ? 's' : ''} need follow-up`,
       s: wait.slice(0, 3).map(x => x.no + (xDocState(x) === 'Approved' ? ' approved – make certificate' : ' no answer for ' + xAge(x.date) + ' days')).join(' · ') });
+    try { const R = xRetAll(), pl = n => n > 1 ? 's' : '', of = f => R.flatMap(r => r.parts.filter(f).map(p => ({ r, p })));
+      const rd = of(p => p.st === 'Due'), rs = of(p => p.st === 'Not due' && p.left <= 30), nd = R.filter(r => !r.H && r.still > 0.005 && (xSite(r.code) || {}).status === 'Completed');
+      if (rd.length) a.push({ go: 'ret', lvl: 'bad', t: `${rd.length} retention release${pl(rd.length)} to claim`, s: 'AED ' + aed(rd.reduce((s, x) => s + x.p.amt, 0)) + ' · ' + rd.slice(0, 3).map(x => x.r.code + ' ' + aed(x.p.amt)).join(' · ') });
+      if (rs.length) a.push({ go: 'ret', t: `${rs.length} retention release${pl(rs.length)} due within 30 days`, s: rs.slice(0, 3).map(x => x.r.code + ' ' + dmy(x.p.date) + ' · ' + aed(x.p.amt)).join(' · ') });
+      if (nd.length) a.push({ go: 'ret', t: `${nd.length} completed project${pl(nd.length)} without a handover date`, s: nd.slice(0, 3).map(r => r.code).join(', ') + ' · needed to know when retention is paid back' });
+      const sd = xSubRet().filter(g => g.st === 'Due');
+      if (sd.length) a.push({ go: 'ret', t: `${sd.length} subcontractor retention${pl(sd.length)} due back`, s: 'AED ' + aed(sd.reduce((s, g) => s + g.due, 0)) + ' · ' + sd.slice(0, 3).map(g => g.party.split(' ')[0] + ' ' + g.site + ' ' + aed(g.due)).join(' · ') });
+    } catch (e) { console.error(e); }
   }
   const mrAp = xCanApprove() ? xMrs().filter(m => m.status === 'Requested') : [], mrLate = xMrs().filter(m => xMrLate(m) && (xSeesAll() || m.by === me));
   if (mrAp.length) a.push({ mrs: 'appr', lvl: mrAp.some(m => xAge(m.date) >= 2) ? 'bad' : '', t: `${mrAp.length} material request${mrAp.length > 1 ? 's' : ''} to approve`, s: mrAp.slice(0, 3).map(m => m.site + ' ' + xMrSum(m).slice(0, 40)).join(' · ') });
@@ -4532,6 +4547,7 @@ function xDocForm(){
     : `<div class="x-ln inv"><input data-xdl="${i}|desc" value="${esc(l.desc)}" placeholder="Description" aria-label="Description"><input data-xdl="${i}|qty" inputmode="decimal" value="${esc(l.qty)}" placeholder="Qty" aria-label="Qty"><input data-xdl="${i}|unit" value="${esc(l.unit)}" placeholder="Unit" aria-label="Unit"><input data-xdl="${i}|rate" inputmode="decimal" value="${esc(l.rate)}" placeholder="Rate" aria-label="Rate"><input data-xdl="${i}|amount" inputmode="decimal" value="${esc(l.amount)}" placeholder="Amount" aria-label="Amount"><button type="button" data-xdldel="${i}" aria-label="Remove line">×</button></div>`).join('');
   xMain().innerHTML = `<div class="x-form"><div class="card"><h2>${f.id ? 'EDIT ' + esc(f.no) : req ? 'NEW PAYMENT REQUEST' : cert ? 'NEW PAYMENT CERTIFICATE' : 'NEW TAX INVOICE'}</h2><div class="body">
       ${req ? `<p class="hint" style="margin-top:0">Interim Payment Application to the client / consultant. ${(f.lines || []).some(l => l.w) ? 'Work items and % done come from the project’s Progress tab' + (xr2(f.contract) ? '' : ' – <b>enter the contract value</b> to price them') + '.' : 'No programme for this project – type the overall % done, or split by work items.'}</p>` : ''}
+      ${f.retRelease ? `<p class="hint" style="margin-top:0">Retention release invoice (${f.retRelease === 'handover' ? 'part paid back at handover' : 'part paid back after the defects period'}) – it shows in <b>Retention</b>. VAT is added as on any tax invoice.</p>` : ''}
       ${f.reqNo ? `<p class="hint" style="margin-top:0">From payment request <b>${esc(f.reqNo)}</b> – change the % or amounts to what the consultant approved.</p>` : ''}
       <div class="x-two"><div><label for="xd-site">Site</label><select id="xd-site" data-xd="site">${opt('', 'Choose…', f.site)}${X.d.sites.map(s => opt(s.code, s.code + (s.client ? ' – ' + s.client : ''), f.site)).join('')}</select></div>
         ${inp('no', req ? 'Application No.' : cert ? 'Certificate No.' : 'Invoice No.')}</div>
@@ -4591,7 +4607,7 @@ function xDocDetail(id){
       <span class="x-st ${xDocCls(st)}">${esc(d.no)} · ${st}</span>
       ${req ? `<p class="hint" style="margin:10px 0 0">${{ Draft: 'Print or share it with the client / consultant, then tap <b>Mark sent</b>.', Submitted: 'Waiting for the consultant. When they reply, tap <b>Approved</b> or <b>Rejected</b>.', Approved: 'Approved – tap <b>Make certificate</b>: it becomes the payment certificate and the tax invoice.', Rejected: 'Rejected – put it back to draft to change it, or make a new request.', Certified: 'Done – the certificate below was made from this request.' }[st] || ''}</p>` : ''}
       <dl class="x-dl" style="margin-top:14px">${val ? `<dt>Work done</dt><dd>${aed(D.workDone)} (${D.pct}%)</dd><dt>Net to date</dt><dd>${aed(D.netToDate)}</dd><dt>Previously certified</dt><dd>${aed(D.prev)}</dd><dt>${req ? 'Applied' : 'Due'} (excl. VAT)</dt><dd>${aed(D.due)}</dd>`
-        : `<dt>Bill to</dt><dd>${esc(D.client || '')}</dd><dt>Taxable</dt><dd>${aed(D.taxable)}</dd><dt>VAT</dt><dd>${aed(D.vat)}</dd><dt>Received</dt><dd>${aed(paid)}</dd><dt>Balance</dt><dd>${aed(d.total - paid)}</dd>`}
+        : `${D.retRelease ? `<dt>For</dt><dd><button class="x-link" data-xret="${esc(d.site)}" style="background:none;border:0;padding:0;color:var(--brand,#1D7FD1);font:inherit;text-decoration:underline;cursor:pointer">Retention release</button></dd>` : ''}<dt>Bill to</dt><dd>${esc(D.client || '')}</dd><dt>Taxable</dt><dd>${aed(D.taxable)}</dd><dt>VAT</dt><dd>${aed(D.vat)}</dd><dt>Received</dt><dd>${aed(paid)}</dd><dt>Balance</dt><dd>${aed(d.total - paid)}</dd>`}
         ${inv ? `<dt>Tax invoice</dt><dd>${link(inv)}</dd>` : ''}${rc ? `<dt>Certificate</dt><dd>${link(rc)} · AED ${aed(rc.total)}</dd>` : ''}${fromReq ? `<dt>Payment request</dt><dd>${link(fromReq)} · AED ${aed(fromReq.total)}</dd>` : ''}</dl>
       ${rec.length ? `<div class="x-sec">Payments received</div><div class="x-list">${rec.map(xRow).join('')}</div>` : ''}
     </div></div>
@@ -5769,7 +5785,8 @@ function xProjMoney(code){
     ${xSeesAll() ? (() => { const ps = xPs(code), c = ps ? xPayCalc(ps, xPsContract(code)) : null;
       const T = xVoTot(code);
       return `<button class="x-it" data-xvos="${esc(code)}" style="margin-top:10px"><span class="ic in">VO</span><span class="t"><b>Variations log</b><small>${T.n ? 'Approved ' + (T.ap < 0 ? '−' : '+') + aed(Math.abs(T.ap)) + ' · revised contract ' + aed(T.revised) + (T.nPend ? ' · ' + T.nPend + ' waiting (' + aed(T.pend) + ')' : '') : 'Extra / omitted work – asked, approved, contract value'}</small></span></button>
-      <button class="x-it" data-x="paysch" style="margin-top:10px"><span class="ic tr">%</span><span class="t"><b>Stage payment schedule</b><small>${c ? c.rows.filter(r => r.status === 'Paid').length + ' of ' + c.rows.filter(r => r.pct > 0).length + ' stages paid · received ' + aed(c.received) + (c.appliedAmt ? ' · applied ' + aed(c.appliedAmt) : '') : 'Not set up – stages %, maintenance, owner advance, consultant'}</small></span></button>`; })() : ''}
+      <button class="x-it" data-x="paysch" style="margin-top:10px"><span class="ic tr">%</span><span class="t"><b>Stage payment schedule</b><small>${c ? c.rows.filter(r => r.status === 'Paid').length + ' of ' + c.rows.filter(r => r.pct > 0).length + ' stages paid · received ' + aed(c.received) + (c.appliedAmt ? ' · applied ' + aed(c.appliedAmt) : '') : 'Not set up – stages %, maintenance, owner advance, consultant'}</small></span></button>
+      ${(() => { const R = xRetCalc(code); return `<button class="x-it" data-xret="${esc(code)}" style="margin-top:10px"><span class="ic in">R</span><span class="t"><b>Retention</b><small>${R.held > 0.005 || R.released > 0.005 ? 'Still held ' + aed(R.still) + (R.next ? ' · ' + esc(R.next.label.split(' (')[0]) + ': ' + esc(xRetSt(R.next)) : '') : 'Nothing kept back yet · handover date, defects period'}</small></span></button>`; })()}`; })() : ''}
     <div class="x-big" style="margin-top:10px">${xIsAdmin() ? `<button class="rq" data-xreqnew="${esc(code)}">Payment request<small>Ask the client – from progress</small></button><button class="in" data-xnewsite="CLIENT RECEIPT">Client paid<small>Receipt voucher</small></button>` : ''}
       ${xCanAdd() || xCanBill() ? `<button class="out" data-xnewsite="EXPENSE">+ Expense<small>For this project</small></button>` : ''}</div>
     ${fold('Money from the client', docs.length + ' documents · ' + recs.length + ' payments', `
@@ -5783,6 +5800,145 @@ function xProjMoney(code){
       ${lab.cost ? `<div class="x-vrow"><span>Company labour (${lab.sk + lab.us} man-days)</span><b>${aed(lab.cost)}</b></div>` : ''}
       <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn sec" data-xsite="${esc(code)}">Full cost sheet</button><button class="btn sec" data-xpnl="${esc(code)}">Profit & loss</button></div>`)}
     ${fold('Latest expenses', exps.length + ' entries', `<div class="x-list">${exps.slice(0, 8).map(xRow).join('') || '<div class="empty">None yet.</div>'}</div>`)}`;
+}
+
+/* =================== RETENTION: money the client keeps back until handover and the end of the defects period ===================
+   kept back = maintenance on claimed stages (stage payment schedule) – or else the latest payment certificate (its retention is to date)
+   + retention on typed tax invoices – plus any amount held before the app. Claimed back = retention release tax invoices (data.retRelease
+   'handover' / 'final') made from here; the client's payments against them are normal client receipts.
+   Release dates: the handover date, and handover + defects period (months). Amounts excl. VAT – VAT is added on the release invoice. */
+const xRetCfg = code => ((X.d && X.d.ret) || {})[code] || {};
+const xAddMonths = (d, m) => { if (!/^\d{4}-\d{2}-\d{2}$/.test(d || '')) return ''; const [y, mo, da] = d.split('-').map(Number), t = new Date(Date.UTC(y, mo - 1 + (Math.round(+m) || 0), 1));
+  t.setUTCDate(Math.min(da, new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate())); return t.toISOString().slice(0, 10); };
+function xRetCalc(code){
+  const c = xRetCfg(code), t0 = today(), docs = (X.d.docs || []).filter(d => d.site === code && d.status !== 'Cancelled'), from = [];
+  let held = 0, src = '';
+  const ps = xPs(code);
+  if (ps && +ps.maintPct > 0) { const cl = xPayCalc(ps, xPsContract(code)).rows.filter(r => /^(Applied|Cheque|Paid)$/.test(r.status));
+    if (cl.length) { src = 'sch'; held = xr2(cl.reduce((a, r) => a + r.maint, 0)); from.push(['Maintenance ' + xr2(ps.maintPct) + '% on ' + cl.length + ' claimed stage' + (cl.length > 1 ? 's' : '') + ' (payment schedule)', held]); } }
+  if (!src) {
+    const cert = docs.filter(d => d.kind === 'CERT').sort((a, b) => (a.data.period || a.date).localeCompare(b.data.period || b.date) || a.no.localeCompare(b.no)).pop();
+    if (cert && xr2(cert.data.retention) > 0) { src = 'cert'; held = xr2(cert.data.retention); from.push(['Certificate ' + cert.no + ': ' + xr2(cert.data.retPct) + '% of work done ' + aed(cert.data.workDone), held]); }
+    docs.filter(d => d.kind === 'INV' && !d.data.certNo && !d.data.retRelease && xr2(d.data.retention) > 0)
+      .forEach(d => { held = xr2(held + xr2(d.data.retention)); from.push(['Tax invoice ' + d.no + ': ' + xr2(d.data.retPct) + '% kept back', xr2(d.data.retention)]); });
+  }
+  const open = xr2(c.opening); if (open) { held = xr2(held + open); from.push(['Held before the app (typed in)', open]); }
+  const H = /^\d{4}-\d{2}-\d{2}$/.test(c.handover || '') ? c.handover : '', dlp = c.dlp === '' || c.dlp == null ? 12 : +c.dlp || 0;
+  const first = c.firstPct === '' || c.firstPct == null ? 50 : Math.min(100, Math.max(0, +c.firstPct || 0)), fin = H ? xAddMonths(H, dlp) : '';
+  const rel = docs.filter(d => d.kind === 'INV' && d.data.retRelease), net = L => xr2(L.reduce((a, d) => a + xr2(d.data.taxable), 0));
+  const part = (key, label, date, plan) => { const L = rel.filter(d => d.data.retRelease === key), tot = xr2(L.reduce((a, d) => a + d.total, 0)), got = xr2(L.reduce((a, d) => a + Math.min(d.total, xDocPaid(d)), 0));
+    const left = date ? xDaysBetween(t0, date) : null;
+    return { key, label, date, amt: L.length ? net(L) : Math.max(0, xr2(plan)), docs: L, tot, got, left,
+      st: L.length ? (got >= tot - 0.01 ? 'Received' : got > 0 ? 'Part paid' : 'Claimed') : !date ? 'No date' : left > 0 ? 'Not due' : 'Due' }; };
+  const p1 = part('handover', first + '% at handover', H, held * first / 100);
+  const p2 = part('final', (100 - first) + '% after the defects period (' + dlp + ' month' + (dlp === 1 ? '' : 's') + ')', fin, held - p1.amt);
+  const parts = [p1, p2].filter(p => p.docs.length || p.amt > 0.005), released = net(rel);
+  return { code, held, from, src, H, dlp, first, fin, parts, released, still: xr2(held - released), cfg: c, next: parts.find(p => !p.docs.length) || null,
+    received: xr2(rel.reduce((a, d) => a + Math.min(d.total, xDocPaid(d)), 0)) };
+}
+const xRetAll = () => ((X.d && X.d.sites) || []).map(s => xRetCalc(s.code)).filter(r => r.held > 0.005 || r.released > 0.005 || r.H);
+const xRetSt = p => p.st === 'Due' ? 'Due – claim it' + (p.left < 0 ? ' (' + (-p.left) + ' day' + (p.left < -1 ? 's' : '') + ' late)' : '') : p.st === 'Not due' ? 'Due ' + dmy(p.date) + ' · in ' + p.left + ' day' + (p.left > 1 ? 's' : '')
+  : p.st === 'No date' ? 'Enter the handover date' : p.st;
+const xRetCls = st => st === 'Received' ? 'Approved' : /Claimed|Part paid/.test(st) ? 'Confirmed' : st === 'Due' ? 'Rejected' : 'Pending';
+/* retention WE keep from subcontractors: bills with "Retention we kept back" (excl. VAT) – not owed until they send a retention release
+   bill (counted net of VAT), which is then paid like any bill. Due back on the project's own dates (back-to-back with the client):
+   the project's % at handover once the handover date has passed, the rest after the defects period. */
+function xSubRet(){
+  const G = {}, t0 = today();
+  (X.d.txns || []).forEach(t => { if (t.type !== 'BILL' || !xLiveTx(t) || !(xr2(t.ret) > 0 || t.retRel)) return;
+    const k = xKey(t.party) + '|' + t.alloc, g = G[k] || (G[k] = { party: String(t.party || '').trim(), site: t.alloc, kept: 0, back: 0, bills: [] });
+    if (t.retRel) g.back = xr2(g.back + (t.vat && t.net !== '' && t.net != null ? xr2(t.net) : t.amount)); else g.kept = xr2(g.kept + xr2(t.ret));
+    g.bills.push(t); });
+  return Object.values(G).map(g => { const R = xRetCalc(g.site), held = xr2(g.kept - g.back);
+    const share = !R.H || t0 < R.H ? 0 : R.fin && t0 >= R.fin ? 1 : R.first / 100, due = Math.max(0, xr2(g.kept * share - g.back));
+    const st = held <= 0.005 ? 'Paid back' : !R.H ? 'No date' : due > 0.005 ? 'Due' : 'Not due';
+    return Object.assign(g, { held, due, st, when: st === 'Not due' ? (t0 < R.H ? R.H : R.fin) : '' }); })
+    .sort((a, b) => b.held - a.held || a.party.localeCompare(b.party));
+}
+const xSubSt = g => g.st === 'Due' ? 'Due back – AED ' + aed(g.due) : g.st === 'Not due' ? 'Due back from ' + dmy(g.when) : g.st === 'No date' ? 'Project handover date not set' : 'Paid back';
+const xSubCls = st => st === 'Paid back' ? 'Approved' : st === 'Due' ? 'Rejected' : 'Pending';
+const xSubRows = S => S.map(g => `<button class="x-it" data-xsuppd="${esc(g.party)}"><span class="ic tr">${esc(g.party.replace(/[^A-Za-z]/g, '').slice(0, 2).toUpperCase())}</span>
+    <span class="t"><b>${esc(g.party)} · ${esc(g.site)}</b><small>Kept back ${aed(g.kept)}${g.back ? ' · paid back ' + aed(g.back) : ''}</small><br><span class="x-st ${xSubCls(g.st)}">${esc(xSubSt(g))}</span></span>
+    <span class="a">${aed(g.held)}</span></button>`).join('');
+/* release bill from the subcontractor: a normal bill (VAT added when they have a TRN) marked retRel – then paid like any bill */
+function xSubRetBill(party, site){
+  const g = xSubRet().find(x => xKey(x.party) === xKey(party) && x.site === site); if (!g) return;
+  const p = (X.d.parties || []).find(x => xKey(x.name) === xKey(party)) || {}, vr = X.d.settings.vatRate || 5, amt = g.due > 0.005 ? g.due : g.held, vat = !!p.trn;
+  X.preRec = { party: g.party, alloc: site, retRel: true, cat: (g.bills.find(b => !b.retRel) || g.bills[0]).cat || '', item: 'Retention release – ' + site, vat, trn: p.trn || '',
+    amount: xr2(amt * (vat ? 1 + vr / 100 : 1)).toFixed(2), remarks: 'Retention kept back ' + aed(g.kept) + (g.back ? ', paid back before ' + aed(g.back) : '') + ' (excl. VAT)' };
+  xNew('BILL');
+}
+function xRetList(){
+  X.view = 'ret'; X.rf = null;
+  const S = xSubRet().filter(g => g.held > 0.005 || g.back > 0.005), sHeld = xr2(S.reduce((a, g) => a + g.held, 0)), sDue = xr2(S.reduce((a, g) => a + g.due, 0));
+  const L = xRetAll().sort((a, b) => b.still - a.still || a.code.localeCompare(b.code)), T = k => xr2(L.reduce((a, r) => a + r[k], 0));
+  const due = L.flatMap(r => r.parts.filter(p => p.st === 'Due').map(p => ({ r, p })));
+  xMain().innerHTML = `<div class="x-bal"><small>RETENTION STILL HELD BY CLIENTS</small><b><span>AED</span>${aed(T('still'))}</b>
+      <div class="x-row"><div><i>Kept back</i>${aed(T('held'))}</div><div><i>Claimed back</i>${aed(T('released'))}</div><div><i>Received (incl. VAT)</i>${aed(T('received'))}</div></div></div>
+    ${due.length ? `<div class="x-warn" style="margin-top:10px">${due.length} release${due.length > 1 ? 's' : ''} due – open the project and make the release invoice: ${due.map(x => esc(x.r.code) + ' AED ' + aed(x.p.amt)).join(' · ')}</div>` : ''}
+    <div class="x-list" style="margin-top:10px">${L.map(r => { const n = r.next, s = xSite(r.code) || {}, allRec = r.parts.length && r.parts.every(p => p.st === 'Received');
+      return `<button class="x-it" data-xret="${esc(r.code)}"><span class="ic ${r.still <= 0.005 ? 'in' : ''}">${esc(r.code.replace(/\D/g, '').slice(-2))}</span>
+        <span class="t"><b>${esc(r.code)}${s.client ? ' · ' + esc(s.client) : ''}</b><small>Kept back ${aed(r.held)}${r.released ? ' · claimed back ' + aed(r.released) : ''}</small><br>
+        ${n ? `<span class="x-st ${xRetCls(n.st)}">${esc(n.label.split(' (')[0])} · ${esc(xRetSt(n))}</span>` : r.parts.length ? `<span class="x-st ${allRec ? 'Approved' : 'Confirmed'}">${allRec ? 'All received' : 'All claimed'}</span>` : ''}</span>
+        <span class="a">${aed(r.still)}</span></button>`; }).join('') || '<div class="empty">No retention kept by clients yet. It shows here from payment certificates, tax invoices with retention, and payment schedules with maintenance held.</div>'}</div>
+    <p class="hint">Retention is usually paid back in two parts: one at handover (completion certificate), the rest when the defects liability period ends. Open a project to enter its handover date and the split.</p>
+    <div class="x-sec">We keep from subcontractors</div>
+    ${S.length ? `<div class="x-tot"><span>Still held AED ${aed(sHeld)}</span>${sDue > 0.005 ? `<span style="color:var(--danger)">Due back ${aed(sDue)}</span>` : ''}</div><div class="x-list">${xSubRows(S)}</div>
+      <p class="hint">Due back on the project's dates (same split as the client). Open the subcontractor and tap <b>Release bill</b> when they send the retention release invoice.</p>`
+      : '<div class="empty" style="padding:10px">None yet. When you enter a subcontractor bill, type the retention deducted in <b>Retention we kept back</b>.</div>'}
+    <div class="x-save"><div><button class="btn sec" data-xback="home">Back</button>${L.length || S.length ? '<button class="btn sec" data-xretprint>Print register</button>' : ''}</div></div>`;
+}
+function xRetSite(code){
+  X.view = 'retd'; X.retSite = code; const r = xRetCalc(code), s = xSite(code) || {}, adm = xIsAdmin();
+  if (!X.rf || X.rf.site !== code) X.rf = { site: code, handover: r.cfg.handover || '', dlp: r.cfg.dlp == null ? '' : String(r.cfg.dlp), firstPct: r.cfg.firstPct == null ? '' : String(r.cfg.firstPct),
+    opening: +r.cfg.opening ? String(r.cfg.opening) : '', notes: r.cfg.notes || '' };
+  const f = X.rf, inp = (k, l, more, ph) => `<div><label for="xr-${k}">${l}</label><input id="xr-${k}" data-xr="${k}" value="${esc(f[k])}" placeholder="${esc(ph || '')}" ${more || ''}${adm ? '' : ' disabled'}></div>`;
+  xMain().innerHTML = `<button class="linkbtn" data-xsitep="${esc(code)}" style="margin-bottom:8px">‹ ${esc(code)}${s.client ? ' · ' + esc(s.client) : ''}</button>
+    <div class="x-bal"><small>RETENTION · ${esc(code)}</small><b><span>AED</span>${aed(r.still)}</b>
+      <div class="x-row"><div><i>Kept back</i>${aed(r.held)}</div><div><i>Claimed back</i>${aed(r.released)}</div><div><i>Received (incl. VAT)</i>${aed(r.received)}</div></div></div>
+    ${s.status === 'Completed' && !r.H && r.still > 0.005 ? '<div class="x-warn" style="margin-top:10px">This project is completed – enter the handover date below so the release dates are known.</div>' : ''}
+    <div class="x-sec">Paying it back</div>
+    ${r.parts.map(p => `<div class="card"><div class="body">
+      <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b>${esc(p.label)}</b><b style="white-space:nowrap">AED ${aed(p.amt)}</b></div>
+      <small class="hint">${p.date ? (p.key === 'handover' ? 'Handover ' : 'Defects period ends ') + dmy(p.date) : 'Date not known yet'} · excl. VAT</small><br>
+      <span class="x-st ${xRetCls(p.st)}">${esc(xRetSt(p))}</span>
+      ${p.docs.length ? `<div class="x-list" style="margin-top:8px">${p.docs.map(d => `<button class="x-it" data-xdoc="${esc(d.id)}"><span class="ic ${xDocState(d) === 'Paid' ? 'in' : ''}">INV</span><span class="t"><b>${esc(d.no)}</b><small>${dmy(d.date)} · ${xDocState(d)}</small></span><span class="a">${aed(d.total)}</span></button>`).join('')}</div>`
+        : adm && p.amt > 0.005 ? `<button class="btn ${p.st === 'Due' ? 'ok' : 'sec'}" data-xretinv="${esc(code)}|${p.key}" style="width:100%;margin-top:10px">Make release invoice</button>` : ''}
+    </div></div>`).join('') || '<div class="empty" style="padding:10px">Nothing kept back yet.</div>'}
+    ${r.from.length ? `<details class="x-fold"><summary>Where AED ${aed(r.held)} comes from<span></span></summary><div>${r.from.map(x => `<div class="x-vrow"><span>${esc(x[0])}</span><b>${aed(x[1])}</b></div>`).join('')}
+      <p class="hint">${r.src === 'sch' ? 'From the stage payment schedule: maintenance on the stages marked Applied, Cheque or Paid.' : r.src === 'cert' ? 'The retention on a certificate is to date, so only the latest certificate counts.' : ''}</p></div></details>` : ''}
+    ${(() => { const S = xSubRet().filter(g => g.site === code && (g.held > 0.005 || g.back > 0.005)); return S.length ? `<div class="x-sec">We keep from subcontractors on ${esc(code)}</div><div class="x-list">${xSubRows(S)}</div>
+      <p class="hint">Due back on the dates below (same split as the client).</p>` : ''; })()}
+    <div class="card"><h2>DATES & SPLIT</h2><div class="body">
+      <div class="x-two">${inp('handover', 'Handover date', 'type="date"')}${inp('dlp', 'Defects period (months)', 'type="number" min="0" max="60" inputmode="numeric"', '12')}</div>
+      <div class="x-two">${inp('firstPct', '% paid back at handover', 'inputmode="decimal"', '50')}${inp('opening', 'Held before the app (AED)', 'inputmode="decimal"', '0.00')}</div>
+      ${inp('notes', 'Notes', '', 'e.g. Completion certificate ref. / release terms in the contract')}
+      <p class="hint" style="margin:0">Handover date = the date on the completion / taking-over certificate. "Held before the app" = retention on certificates that are not in the app.</p>
+      <p class="x-ferr" id="x-ferr"></p></div></div>
+    <div class="x-save"><div><button class="btn sec" data-xback="ret">Back</button>${adm ? '<button class="btn ok" id="xr-save">Save dates</button>' : ''}</div></div>`;
+}
+/* release invoice: a normal tax invoice (VAT added) marked retRelease, so the Retention screen counts it */
+function xRetInv(code, key){
+  const r = xRetCalc(code), p = r.parts.find(x => x.key === key); if (!p) return;
+  X.docSite = code; xDocNew('INV');
+  const f = X.df; f.retRelease = key;
+  f.lines = [{ desc: 'Release of retention – ' + p.label + (p.date ? (key === 'handover' ? ', handover on ' : ', defects liability period ended ') + dmy(p.date) : ''), qty: '1', unit: 'LS', rate: p.amt.toFixed(2), amount: p.amt.toFixed(2) }];
+  f.notes = 'Release of retention – ' + ((xSite(code) || {}).project || code) + '. Retention kept back to date AED ' + aed(r.held) + ' (excl. VAT).';
+  xDocForm();
+}
+function xRetPrint(){
+  const L = xRetAll().sort((a, b) => a.code.localeCompare(b.code)), T = k => xr2(L.reduce((a, r) => a + r[k], 0));
+  const pc = (r, k) => { const p = r.parts.find(x => x.key === k); return p ? (p.date ? dmy(p.date) : 'No date') + '<br><small>' + esc(p.st === 'No date' ? 'Handover date not set' : p.st) + ' · ' + aed(p.amt) + '</small>' : '–'; };
+  lhPrint('RETENTION REGISTER', [['Date', dmy(today())], ['Projects', String(L.length)], ['Held by clients', 'AED ' + aed(T('still'))]],
+    `<table class="lh-tb"><tr><th>Project</th><th>Client</th><th class="n">Kept back</th><th class="n">Claimed back</th><th>At handover</th><th>After defects period</th><th class="n">Still held</th></tr>
+      ${L.map(r => `<tr><td>${esc(r.code)}</td><td>${esc((xSite(r.code) || {}).client || '')}</td><td class="n">${aed(r.held)}</td><td class="n">${aed(r.released)}</td><td>${pc(r, 'handover')}</td><td>${pc(r, 'final')}</td><td class="n">${aed(r.still)}</td></tr>`).join('') || '<tr><td colspan="7">No retention.</td></tr>'}</table>
+    ${lhTot([['Kept back', aed(T('held'))], ['Claimed back (excl. VAT)', aed(T('released'))], ['Received (incl. VAT)', aed(T('received'))], ['Still held by clients', 'AED ' + aed(T('still')), 'grand']])}
+    ${(() => { const S = xSubRet().filter(g => g.held > 0.005 || g.back > 0.005); return S.length ? `<div class="lh-sec">Retention we keep from subcontractors</div>
+      <table class="lh-tb"><tr><th>Subcontractor</th><th>Project</th><th class="n">Kept back</th><th class="n">Paid back</th><th>Status</th><th class="n">Still held</th></tr>
+        ${S.map(g => `<tr><td>${esc(g.party)}</td><td>${esc(g.site)}</td><td class="n">${aed(g.kept)}</td><td class="n">${aed(g.back)}</td><td>${esc(xSubSt(g))}</td><td class="n">${aed(g.held)}</td></tr>`).join('')}</table>
+      ${lhTot([['Still held from subcontractors', 'AED ' + aed(S.reduce((a, g) => a + g.held, 0)), 'grand']])}` : ''; })()}
+    <p class="lh-note">Amounts excl. VAT unless marked. Paid back at handover (completion certificate) and at the end of the defects liability period.</p>
+    ${lhSig([['Prepared by', X.d.user.name], ['Checked by', ''], ['Approved by', '']])}`);
 }
 
 /* =================== STAGE PAYMENT SCHEDULE (bank / SZHP funded projects) ===================
@@ -6646,6 +6802,11 @@ function xSuppDetail(name){
       <div class="x-row">${L.opening ? `<div><i>Opening</i>${aed(L.opening)}</div>` : ''}<div><i>Billed</i>${aed(L.billed)}</div><div><i>Paid</i>${aed(L.paid)}</div></div></div>
     ${L.bal > 0.5 ? `<div class="x-boxes" style="margin:10px 0"><div><small>0–30 days</small><b>${aed(A.a30)}</b></div><div><small>31–60 days</small><b>${aed(A.a60)}</b></div>
       <div><small>61–90 days</small><b class="${A.a90 ? 'neg' : ''}">${aed(A.a90)}</b></div><div><small>Over 90 days</small><b class="${A.a90p ? 'neg' : ''}">${aed(A.a90p)}</b></div></div>` : ''}
+    ${(() => { const S = xSubRet().filter(g => xKey(g.party) === xKey(L.name) && (g.held > 0.005 || g.back > 0.005)); if (!S.length) return '';
+      return `<div class="x-sec">Retention we kept back</div><div class="x-list">${S.map(g => `<div class="x-it" style="cursor:default"><span class="ic tr">R</span>
+        <span class="t"><b>${esc(g.site)} · still held ${aed(g.held)}</b><small>Kept back ${aed(g.kept)} · paid back ${aed(g.back)} · excl. VAT</small><br><span class="x-st ${xSubCls(g.st)}">${esc(xSubSt(g))}</span></span>
+        ${xCanBill() && g.held > 0.005 ? `<button class="btn sec" data-xsubret="${esc(g.party)}|${esc(g.site)}" style="flex:0 0 auto;align-self:center">Release bill</button>` : ''}</div>`).join('')}</div>
+        <p class="hint">Not part of "we owe" until they send the retention release bill.</p>`; })()}
     ${xCanBill() || xCanAdd() ? `<div class="x-big">${xCanBill() ? `<button class="out" data-xbillfor="${esc(L.name)}">+ Bill<small>Pay later</small></button>` : ''}
       ${xCanAdd() ? `<button class="in" data-xpayfor="${esc(L.name)}">Pay<small>${L.bal > 0.5 ? 'AED ' + aed(L.bal) + ' due' : 'Payment on account'}</small></button>` : ''}</div>` : ''}
     <div class="x-sec">Statement <button data-xstmtprint="${esc(L.name)}">Print / WhatsApp</button></div>
@@ -7399,6 +7560,18 @@ async function xClick(e, b){
     if (!await ask(q, 'Yes')) return;
     try { X.d = await server('expDocStatus', id, st, X.pin); keep('exp.cache', X.d); toast(dd.no + ' – ' + st.toLowerCase()); xDocDetail(id); } catch (er) { toast(errText(er)); }
     return; }
+  /* ----- retention ----- */
+  if (D.xret != null) { X.retSite = D.xret; X.rf = null; return xGo(D.xret ? 'retd' : 'ret'); }
+  if ('xretprint' in D) return xRetPrint();
+  if (D.xsubret) { const i = D.xsubret.lastIndexOf('|'); return xSubRetBill(D.xsubret.slice(0, i), D.xsubret.slice(i + 1)); }
+  if (D.xretinv) { const [code, key] = D.xretinv.split('|'), p = xRetCalc(code).parts.find(x => x.key === key); if (!p) return;
+    if (p.st !== 'Due' && !await ask(p.date ? `This part is due on ${dmy(p.date)}. Make the release invoice now anyway?` : 'The handover date is not entered yet. Make the release invoice anyway?', 'Make invoice')) return;
+    return xRetInv(code, key); }
+  if (b.id === 'xr-save') { const f = X.rf; if (!f) return; b.disabled = true; b.textContent = 'Saving…';
+    try { X.d = await server('expSaveRet', f.site, { handover: f.handover, dlp: f.dlp, firstPct: f.firstPct, opening: f.opening, notes: f.notes }, X.pin); keep('exp.cache', X.d);
+      X.rf = null; toast('Retention dates saved'); xRetSite(f.site); }
+    catch (er) { $('x-ferr').textContent = errText(er); b.disabled = false; b.textContent = 'Save dates'; }
+    return; }
   if (D.xdocedit) return xDocEdit(D.xdocedit);
   if (D.xdocinv) return xDocNew('INV', (X.d.docs || []).find(x => x.id === D.xdocinv));
   if (D.xdocprint) return xDocPrint((X.d.docs || []).find(x => x.id === D.xdocprint));
@@ -7708,6 +7881,7 @@ $('exp').addEventListener('input', e => {
   if (t.dataset.xl && X.f) { const [i, k] = t.dataset.xl.split('|'), l = X.f.lines[+i]; l[k] = t.value;
     if ((k === 'qty' || k === 'rate') && xr2(l.qty) && xr2(l.rate)) { l.amount = xr2(xr2(l.qty) * xr2(l.rate)).toFixed(2); const a = document.querySelector(`[data-xl="${i}|amount"]`); if (a) a.value = l.amount; }
     xLineSum(); xLive(); return; }
+  if (t.dataset.xr && X.rf) { X.rf[t.dataset.xr] = t.value; return; }
   if (t.dataset.xs && X.sf) { X.sf[t.dataset.xs] = t.value; if (/^pstart|pmonths$/.test(t.dataset.xs)) xSitePHint(); return; }
   if (t.dataset.xcb && X.cb) { const [i, k] = t.dataset.xcb.split('|'); X.cb.rows[+i][k] = t.value; if (k === 'party') delete X.cb.rows[+i]._auto; if (k === 'no' || k === 'amount') { clearTimeout(X._cb); X._cb = setTimeout(() => { const a = document.activeElement, sel = a && a.dataset.xcb; xChqBatch(); if (sel) { const n = document.querySelector(`[data-xcb="${sel}"]`); if (n) { n.focus(); try { n.setSelectionRange(n.value.length, n.value.length); } catch (e) {} } } }, 700); } return; }
   if (t.dataset.xcball && X.cb) { const k = t.dataset.xcball, v = t.value; X.cb[k] = v;
@@ -7970,7 +8144,7 @@ window.XPUSH_LOG=[];window.xPushLog=function(m){try{XPUSH_LOG.push(new Date().to
 OneSignalDeferred.push(async function(OneSignal){try{await OneSignal.init({appId:'4f20169d-1365-467f-9a03-de44ccb38633',serviceWorkerPath:'OneSignalSDKWorker.js',serviceWorkerParam:{scope:'/'},notifyButton:{enable:false},promptOptions:{autoPrompt:false}});window.XPUSH=OneSignal;xPushLog('ready');
 try{OneSignal.User.PushSubscription.addEventListener('change',function(e){var c=e&&e.current||{};xPushLog('sub change: optedIn='+c.optedIn+' token='+(c.token?'yes':'no')+' id='+(c.id?String(c.id).slice(0,8):'-'));});}catch(e){}
 try{OneSignal.Notifications.addEventListener('permissionChange',function(p){xPushLog('permission: '+p);});}catch(e){}
-if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612061419';
+if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612061802';
 (function(){var hadSW='serviceWorker' in navigator&&navigator.serviceWorker.controller,re=false;
 if('serviceWorker' in navigator){navigator.serviceWorker.register('OneSignalSDKWorker.js');
  navigator.serviceWorker.addEventListener('controllerchange',function(){if(hadSW&&!re){re=true;location.reload();}});}
