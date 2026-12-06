@@ -3031,7 +3031,7 @@ function xSalXls(){
 function xAdv(){
   const list = xAdvances(), sel = X.advSel ? list.find(p => xKey(p.name) === X.advSel) || { name: (xStaffNames().find(n => xKey(n) === X.advSel) || X.advSel), given: 0, back: 0, due: 0, lines: [] } : null;
   const due = list.filter(p => p.due > 0);
-  if (sel) { const L = xStaffLedger(sel.name), mgr = xTplMgr();
+  if (sel) { const L = xStaffLedger(sel.name), mgr = xTplMgr() || !!(X.d.user && X.d.user.staffEdit);
     const now0 = today().slice(0, 7), fmtD = n => n + ' day' + (n === 1 ? '' : 's');
     const top = `<div class="x-bal${L.pending > 0 ? ' neg' : ''}"><small>${esc(sel.name.toUpperCase())} · SALARY STILL TO PAY</small><b><span>AED</span>${L.pending == null ? '–' : aed(Math.max(0, L.pending))}</b>
         <div class="x-row"><div><i>Monthly salary</i>${L.sal ? aed(L.sal) : 'not set'}</div><div><i>Advance to recover</i>${aed(L.advBal)}</div><div><i>Type</i>${L.type === 'Site' ? 'Site labour · site cost' : 'Office staff · overhead'}</div></div></div>
@@ -7970,7 +7970,7 @@ window.XPUSH_LOG=[];window.xPushLog=function(m){try{XPUSH_LOG.push(new Date().to
 OneSignalDeferred.push(async function(OneSignal){try{await OneSignal.init({appId:'4f20169d-1365-467f-9a03-de44ccb38633',serviceWorkerPath:'OneSignalSDKWorker.js',serviceWorkerParam:{scope:'/'},notifyButton:{enable:false},promptOptions:{autoPrompt:false}});window.XPUSH=OneSignal;xPushLog('ready');
 try{OneSignal.User.PushSubscription.addEventListener('change',function(e){var c=e&&e.current||{};xPushLog('sub change: optedIn='+c.optedIn+' token='+(c.token?'yes':'no')+' id='+(c.id?String(c.id).slice(0,8):'-'));});}catch(e){}
 try{OneSignal.Notifications.addEventListener('permissionChange',function(p){xPushLog('permission: '+p);});}catch(e){}
-if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612051415';
+if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612061419';
 (function(){var hadSW='serviceWorker' in navigator&&navigator.serviceWorker.controller,re=false;
 if('serviceWorker' in navigator){navigator.serviceWorker.register('OneSignalSDKWorker.js');
  navigator.serviceWorker.addEventListener('controllerchange',function(){if(hadSW&&!re){re=true;location.reload();}});}
