@@ -356,6 +356,11 @@ main[data-dir=l] section:not([hidden]){animation:tabL .45s var(--ease) both}
 @keyframes draw{to{stroke-dashoffset:0}}
 @keyframes confetti{0%{transform:translate(-50%,-50%) rotate(0);opacity:1}100%{transform:translate(calc(-50% + var(--x)),calc(-50% + var(--y))) rotate(var(--r));opacity:0}}
 @media (prefers-reduced-motion: reduce){header,header::before,header::after,body::before,#splash{animation:none!important}}
+/* iPhone home-screen app: the endless background motion (header gradient, glows, page background, home bubbles) makes the text
+   on top shimmer/shake – keep those backgrounds still there; the short entry animations stay */
+html.pwa header,html.pwa header::before,html.pwa header::after,html.pwa body::before,html.pwa .h-bg i{animation:none!important}
+@media (display-mode: standalone){header,header::before,header::after,body::before,.h-bg i{animation:none!important}}
+html.pwa body{-webkit-font-smoothing:antialiased}
 @media print{#splash,#okb,body::before{display:none!important}}
 /* ---------- REGISTERS tab ---------- */
 nav::before{width:calc((100% - 20px)/4)}
@@ -941,6 +946,7 @@ button:active{transform:scale(.97)}
 <div id="sheet"></div>
 <div id="docbar" hidden><button class="btn sec" id="doc-sign" hidden>Sign &amp; stamp</button><button class="btn ok" id="doc-wa">Share on WhatsApp</button><button class="btn sec" id="doc-print">Print / PDF</button><button class="btn sec" id="doc-close">Close</button></div>
 
+<script>if (navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches)) document.documentElement.classList.add('pwa');</script>
 <script>
 /* in its own block so it can also report a syntax error in the main script */
 window.onerror = (msg, src, line) => { const el = document.getElementById('loading'); if (el && !el.hidden) el.textContent = 'Could not start the app: ' + msg + ' (line ' + line + ')'; };
@@ -8147,7 +8153,7 @@ window.XPUSH_LOG=[];window.xPushLog=function(m){try{XPUSH_LOG.push(new Date().to
 OneSignalDeferred.push(async function(OneSignal){try{await OneSignal.init({appId:'4f20169d-1365-467f-9a03-de44ccb38633',serviceWorkerPath:'OneSignalSDKWorker.js',serviceWorkerParam:{scope:'/'},notifyButton:{enable:false},promptOptions:{autoPrompt:false}});window.XPUSH=OneSignal;xPushLog('ready');
 try{OneSignal.User.PushSubscription.addEventListener('change',function(e){var c=e&&e.current||{};xPushLog('sub change: optedIn='+c.optedIn+' token='+(c.token?'yes':'no')+' id='+(c.id?String(c.id).slice(0,8):'-'));});}catch(e){}
 try{OneSignal.Notifications.addEventListener('permissionChange',function(p){xPushLog('permission: '+p);});}catch(e){}
-if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612071949';
+if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612182113';
 (function(){var hadSW='serviceWorker' in navigator&&navigator.serviceWorker.controller,re=false;
 if('serviceWorker' in navigator){navigator.serviceWorker.register('OneSignalSDKWorker.js');
  navigator.serviceWorker.addEventListener('controllerchange',function(){if(hadSW&&!re){re=true;location.reload();}});}
