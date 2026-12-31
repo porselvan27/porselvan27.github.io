@@ -13,7 +13,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Al Tarwi">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<script>/* iPhone home-screen app: iOS keeps dropping and re-loading a downloaded font about once a second, so all text jumps wide/narrow.
+   There the phone's own font is used and the downloaded one is never loaded. Everywhere else: Barlow as before. */
+if (navigator.standalone === true) document.documentElement.classList.add('pwa', 'sysfont');
+else { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap'; document.head.appendChild(l); }</script>
 <style>
 :root{
   --navy:#1F2A6B; --blue:#1D7FD1; --bg:#F4F8FD; --card:#ffffff; --band:#E8F2FC; --line:#D6E2F1;
@@ -361,6 +364,7 @@ main[data-dir=l] section:not([hidden]){animation:tabL .45s var(--ease) both}
 html.pwa header,html.pwa header::before,html.pwa header::after,html.pwa body::before,html.pwa .h-bg i{animation:none!important}
 @media (display-mode: standalone){header,header::before,header::after,body::before,.h-bg i{animation:none!important}}
 html.pwa body{-webkit-font-smoothing:antialiased}
+html.sysfont{--f-display:system-ui,-apple-system,sans-serif;--f-body:system-ui,-apple-system,sans-serif}
 @media print{#splash,#okb,body::before{display:none!important}}
 /* ---------- REGISTERS tab ---------- */
 nav::before{width:calc((100% - 20px)/4)}
@@ -8153,7 +8157,7 @@ window.XPUSH_LOG=[];window.xPushLog=function(m){try{XPUSH_LOG.push(new Date().to
 OneSignalDeferred.push(async function(OneSignal){try{await OneSignal.init({appId:'4f20169d-1365-467f-9a03-de44ccb38633',serviceWorkerPath:'OneSignalSDKWorker.js',serviceWorkerParam:{scope:'/'},notifyButton:{enable:false},promptOptions:{autoPrompt:false}});window.XPUSH=OneSignal;xPushLog('ready');
 try{OneSignal.User.PushSubscription.addEventListener('change',function(e){var c=e&&e.current||{};xPushLog('sub change: optedIn='+c.optedIn+' token='+(c.token?'yes':'no')+' id='+(c.id?String(c.id).slice(0,8):'-'));});}catch(e){}
 try{OneSignal.Notifications.addEventListener('permissionChange',function(p){xPushLog('permission: '+p);});}catch(e){}
-if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612182113';
+if(window.xPushReady)xPushReady();}catch(e){window.XPUSH_ERR=String(e&&e.message||e);xPushLog('init error: '+XPUSH_ERR);}});</script><script>window.APP_BUILD='202612311915';
 (function(){var hadSW='serviceWorker' in navigator&&navigator.serviceWorker.controller,re=false;
 if('serviceWorker' in navigator){navigator.serviceWorker.register('OneSignalSDKWorker.js');
  navigator.serviceWorker.addEventListener('controllerchange',function(){if(hadSW&&!re){re=true;location.reload();}});}
